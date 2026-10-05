@@ -257,14 +257,27 @@ namespace AccApi.Repository.Managers
             return true;
         }
 
+        public bool SupplierEmailExists(string email, int excludeSupId)
+        {
+            if (string.IsNullOrWhiteSpace(email))
+                return false;
+
+            var e = email.Trim().ToLower();
+            return _mdbcontext.TblSuppliers.Any(x => x.SupCode != excludeSupId && x.SupEmail != null && x.SupEmail.Trim().ToLower() == e);
+        }
+
         public bool UpdateSupplier(Supplier sup)
         {
-            var result = _mdbcontext.TblSuppliers.Where(x => x.SupCode == sup.SupID).FirstOrDefault();
-            result.SupName = sup.SupName;
-            result.SupEmail = sup.SupEmail;
+            // server-side guard against duplicate emails
+            if (SupplierEmailExists(sup.SupEmail, sup.SupID))
+                return false;
 
+            var result = _mdbcontext.TblSuppliers.Where(x => x.SupCode == sup.SupID).FirstOrDefault();
             if (result != null)
             {
+                result.SupName = sup.SupName;
+                result.SupEmail = sup.SupEmail;
+
                 _mdbcontext.TblSuppliers.Update(result);
                 _mdbcontext.SaveChanges();
                 return true;

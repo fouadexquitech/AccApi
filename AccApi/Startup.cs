@@ -55,6 +55,10 @@ namespace AccApi
             services.AddTransient<IComparisonGroupRepository, ComparisonGroupRepository>();
             services.AddTransient<ICurrencyConverterRepository, CurrencyConverterRepository>();
             services.AddTransient<IDashboardRepository, DashboardRepository>();
+
+            // AI Vendan Agent (Claude) – read-only tools + chat service
+            services.AddTransient<IAiAgentToolsRepository, AiAgentToolsRepository>();
+            services.AddTransient<IAiAgentService, AiAgentService>();
             services.AddAutoMapper(typeof(AutoMapperProfile).Assembly);
 
             services.AddSwaggerGen(c =>

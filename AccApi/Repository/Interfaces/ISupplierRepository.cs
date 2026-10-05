@@ -14,6 +14,7 @@ namespace AccApi.Repository.Interfaces
 
         bool AddSupplier(List<Supplier> sups);
         bool UpdateSupplier(Supplier sup);
+        bool SupplierEmailExists(string email, int excludeSupId);
         bool DeleteSupplier(int id);
 
         Task<bool> UpdatePortalAccountFlag(SupplierPortalAccountFlagViewModel model);

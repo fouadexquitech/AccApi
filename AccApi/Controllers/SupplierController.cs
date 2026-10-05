@@ -155,6 +155,20 @@ namespace AccApi.Controllers
             }
         }
 
+        [HttpGet("CheckSupplierEmailExists")]
+        public bool CheckSupplierEmailExists([FromQuery] string email, [FromQuery] int excludeSupId)
+        {
+            try
+            {
+                return this._supplierRepository.SupplierEmailExists(email, excludeSupId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                throw;
+            }
+        }
+
         [HttpPost("UpdateSupplier")]
         public bool UpdateSupplier(Supplier sup)
         {
