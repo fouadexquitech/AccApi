@@ -11,22 +11,17 @@ using Nancy.Extensions;
 using OfficeOpenXml;
 using System;
 using System.Collections.Generic;
-
 using System.Linq;
-using Microsoft.AspNetCore.Mvc;
-using System.Threading.Tasks;
-
 using Syncfusion.XlsIO;
 using Syncfusion.XlsIORenderer;
 using Syncfusion.Pdf;
-
 using System.IO;
 
 namespace AccApi.Repository.Managers
 {
     public class RevisionDetailsRepository : IRevisionDetailsRepository
     {
-        private AccDbContext _dbContext;
+        private AccDbContext _costDBContext;
         //private PolicyDbContext _pdbContext;
         private MasterDbContext _mdbContext;
         private readonly IlogonRepository _logonRepository;
@@ -42,18 +37,18 @@ namespace AccApi.Repository.Managers
             _mdbContext = mdbContext;
             _logonRepository = logonRepository;
             _globalLists = globalLists;
-            _dbContext = new AccDbContext(_globalLists.GetAccDbconnectionString());
+            _costDBContext = new AccDbContext(_globalLists.GetAccDbconnectionString());
             //_pdbContext = new PolicyDbContext(_globalLists.GetTimeSheetDbconnectionString());
         }
 
         public List<LevelModel> GetRevisionDetails(int RevisionId, string itemDesc, string resource, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
-            var supPackRev = _dbContext.TblSupplierPackageRevisions.SingleOrDefault(b => (b.PrRevId == RevisionId));
+            var supPackRev = _context.TblSupplierPackageRevisions.SingleOrDefault(b => (b.PrRevId == RevisionId));
             int PackageSuppliersID = (int)supPackRev.PrPackSuppId;
 
-            var supPack = _dbContext.TblSupplierPackages.Where(x => x.SpPackSuppId == PackageSuppliersID).FirstOrDefault();
+            var supPack = _context.TblSupplierPackages.Where(x => x.SpPackSuppId == PackageSuppliersID).FirstOrDefault();
             byte byBoq = (byte)((supPack.SpByBoq == null) ? 0 : supPack.SpByBoq);
 
             List<RevisionDetailsList> revDetailList = new List<RevisionDetailsList>();
@@ -63,10 +58,10 @@ namespace AccApi.Repository.Managers
 
             if (byBoq == 1)
             {
-                var revDtlQry = (from bb in _dbContext.TblSupplierPackageRevisions 
-                                 join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                 join b in _dbContext.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
-                                 join o in _dbContext.TblOriginalBoqVds on b.RdBoqItem equals o.ItemO
+                var revDtlQry = (from bb in _context.TblSupplierPackageRevisions 
+                                 join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                 join b in _context.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
+                                 join o in _context.TblOriginalBoqVds on b.RdBoqItem equals o.ItemO
                                  where b.RdRevisionId == RevisionId && (b.IsNew == false || b.IsNew == null)
                                  && (b.IsAlternative == false || b.IsAlternative == null)
                                  && (itemDesc == null || o.DescriptionO.ToUpper().Contains(itemDesc.ToUpper()))
@@ -114,10 +109,10 @@ namespace AccApi.Repository.Managers
                                      C6 = o.C6
                                  }).ToList();
 
-                var revDtlQryNew = (from bb in _dbContext.TblSupplierPackageRevisions 
-                                    join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                    join b in _dbContext.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
-                                    join item in _dbContext.NewItems on b.NewItemId equals item.Id
+                var revDtlQryNew = (from bb in _context.TblSupplierPackageRevisions 
+                                    join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                    join b in _context.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
+                                    join item in _context.NewItems on b.NewItemId equals item.Id
                                     where b.RdRevisionId == RevisionId && (b.ItemCopiedFromRevision == 0 || b.ItemCopiedFromRevision == null)
                                     && (itemDesc == null || item.ItemDescription.ToUpper().Contains(itemDesc.ToUpper()))
                                     select new RevisionDetailsList
@@ -164,10 +159,10 @@ namespace AccApi.Repository.Managers
                                         C6 = item.C6
                                     }).ToList();
 
-                var revDtlQryAlt = (from bb in _dbContext.TblSupplierPackageRevisions
-                                               join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                               join b in _dbContext.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
-                                               join o in _dbContext.TblOriginalBoqVds on b.ParentItemO equals o.ItemO
+                var revDtlQryAlt = (from bb in _context.TblSupplierPackageRevisions
+                                               join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                               join b in _context.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
+                                               join o in _context.TblOriginalBoqVds on b.ParentItemO equals o.ItemO
                                                where (b.RdRevisionId == RevisionId && b.IsAlternative == true) && (b.ItemCopiedFromRevision == 0 || b.ItemCopiedFromRevision == null)
                                               && (itemDesc == null || b.ItemDescription.ToUpper().Contains(itemDesc.ToUpper()))
                                                select new RevisionDetailsList
@@ -223,12 +218,12 @@ namespace AccApi.Repository.Managers
             }
             else
             {
-                var revDtl = (from bb in _dbContext.TblSupplierPackageRevisions 
-                             join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                             join b in _dbContext.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
-                              //join c in _dbContext.TblBoqVds on b.RdResourceSeq equals c.BoqResSeq
-                              //join o in _dbContext.TblOriginalBoqVds on c.BoqItem equals o.ItemO
-                              //join e in _dbContext.TblResources on c.BoqResSeq equals e.ResSeq
+                var revDtl = (from bb in _context.TblSupplierPackageRevisions 
+                             join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                             join b in _context.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
+                              //join c in _context.TblBoqVds on b.RdResourceSeq equals c.BoqResSeq
+                              //join o in _context.TblOriginalBoqVds on c.BoqItem equals o.ItemO
+                              //join e in _context.TblResources on c.BoqResSeq equals e.ResSeq
                              where (b.RdRevisionId == RevisionId) && b.IsAlternative == false && b.IsNew == false
                              //&& (itemDesc == null || o.DescriptionO.ToUpper().Contains(itemDesc.ToUpper()))
                              && (resource == null || b.ResourceDescription.ToUpper().Contains(resource.ToUpper())) 
@@ -276,13 +271,13 @@ namespace AccApi.Repository.Managers
                                  //C6 = o.C6
                              }).ToList();
 
-                var revDtlNew= (from bb in _dbContext.TblSupplierPackageRevisions
-                                join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                join b in _dbContext.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
-                                join item in _dbContext.NewItems on b.NewItemId equals item.Id
-                                join newr in _dbContext.NewItemResources on b.NewItemResourceId equals newr.Id
-                                //join item in _dbContext.NewItemResources on b.NewItemResourceId equals item.Id
-                                //join o in _dbContext.TblOriginalBoqVds on b.RdBoqItem equals o.ItemO
+                var revDtlNew= (from bb in _context.TblSupplierPackageRevisions
+                                join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                join b in _context.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
+                                join item in _context.NewItems on b.NewItemId equals item.Id
+                                join newr in _context.NewItemResources on b.NewItemResourceId equals newr.Id
+                                //join item in _context.NewItemResources on b.NewItemResourceId equals item.Id
+                                //join o in _context.TblOriginalBoqVds on b.RdBoqItem equals o.ItemO
                                 where b.RdRevisionId == RevisionId && b.IsNew == true
                                 && (itemDesc == null || b.ItemDescription.ToUpper().Contains(itemDesc.ToUpper()))
                                 && (resource == null || b.ResourceDescription.ToUpper().Contains(resource.ToUpper()))
@@ -330,13 +325,13 @@ namespace AccApi.Repository.Managers
                                     //C6 = item.C6
                                 }).ToList();
 
-                var revDtlNewRes=(from bb in _dbContext.TblSupplierPackageRevisions 
-                                join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                join b in _dbContext.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
-                                join o in _dbContext.TblOriginalBoqVds on b.RdBoqItem equals o.ItemO
-                                join newr in _dbContext.NewItemResources on b.NewItemResourceId equals newr.Id
-                                //join item in _dbContext.NewItemResources on b.NewItemResourceId equals item.Id
-                                //join n in _dbContext.NewItems on b.NewItemId equals n.Id
+                var revDtlNewRes=(from bb in _context.TblSupplierPackageRevisions 
+                                join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                join b in _context.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
+                                join o in _context.TblOriginalBoqVds on b.RdBoqItem equals o.ItemO
+                                join newr in _context.NewItemResources on b.NewItemResourceId equals newr.Id
+                                //join item in _context.NewItemResources on b.NewItemResourceId equals item.Id
+                                //join n in _context.NewItems on b.NewItemId equals n.Id
                                 where b.RdRevisionId == RevisionId && b.IsNew == true
                                 && (itemDesc == null || b.ItemDescription.ToUpper().Contains(itemDesc.ToUpper()))
                                 && (resource == null || b.ResourceDescription.ToUpper().Contains(resource.ToUpper()))
@@ -384,10 +379,10 @@ namespace AccApi.Repository.Managers
                                     //C6 = o.C6
                                 }).ToList();
 
-                var revDtlAlt = (from bb in _dbContext.TblSupplierPackageRevisions
-                                 join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                 join b in _dbContext.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
-                                 //join o in _dbContext.TblOriginalBoqVds on b.RdBoqItem equals o.ItemO
+                var revDtlAlt = (from bb in _context.TblSupplierPackageRevisions
+                                 join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                 join b in _context.TblRevisionDetails on bb.PrRevId equals b.RdRevisionId
+                                 //join o in _context.TblOriginalBoqVds on b.RdBoqItem equals o.ItemO
                                  where (b.RdRevisionId == RevisionId && b.IsAlternative == true)
                                  && (itemDesc == null || b.ItemDescription.ToUpper().Contains(itemDesc.ToUpper()))
                                  && (resource == null || b.ResourceDescription.ToUpper().Contains(resource.ToUpper()))
@@ -515,22 +510,22 @@ namespace AccApi.Repository.Managers
 
         public bool AddRevision(int PackageSupplierId, DateTime PackSuppDate, IFormFile ExcelFile, int curId, double ExchRate,double discount,byte addedItem, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             if (addedItem != 1)  //add Items to Last Revision
             {
-                int LastRevNo = GetMaxRevisionNumber(PackageSupplierId);
+                int LastRevNo = GetMaxRevisionNumber(PackageSupplierId,CostConn);
 
                 if (LastRevNo != -1)
                 {
                     int i = LastRevNo;
                     do
                     {
-                        var res = _dbContext.TblSupplierPackageRevisions.SingleOrDefault(b => b.PrRevNo == i && b.PrPackSuppId == PackageSupplierId);
+                        var res = _context.TblSupplierPackageRevisions.SingleOrDefault(b => b.PrRevNo == i && b.PrPackSuppId == PackageSupplierId);
                         if (res != null)
                         {
                             res.PrRevNo = i + 1;
-                            _dbContext.SaveChanges();
+                            _context.SaveChanges();
                         }
                         i--;
                     }
@@ -538,217 +533,1829 @@ namespace AccApi.Repository.Managers
                 }
 
                 var result = new TblSupplierPackageRevision { PrRevNo = 0, PrPackSuppId = PackageSupplierId, PrTotPrice = 0, PrRevDate = PackSuppDate, PrCurrency = curId, PrExchRate = ExchRate };
-                _dbContext.Add<TblSupplierPackageRevision>(result);
-                _dbContext.SaveChanges();
+                _context.Add<TblSupplierPackageRevision>(result);
+                _context.SaveChanges();
             }
 
             //Get inserted Revison ID
-            var Rev0 = _dbContext.TblSupplierPackageRevisions.SingleOrDefault(b => (b.PrPackSuppId == PackageSupplierId) && (b.PrRevNo == 0));
+            var Rev0 = _context.TblSupplierPackageRevisions.SingleOrDefault(b => (b.PrPackSuppId == PackageSupplierId) && (b.PrRevNo == 0));
             int revId = Rev0.PrRevId;
 
-            var packageSupp = _dbContext.TblSupplierPackages.Where(x => x.SpPackSuppId == PackageSupplierId).FirstOrDefault();
+            var packageSupp = _context.TblSupplierPackages.Where(x => x.SpPackSuppId == PackageSupplierId).FirstOrDefault();
             byte byBoq = (byte)((packageSupp.SpByBoq == null) ? 0 : packageSupp.SpByBoq);
 
-            if (!InsertRevisionDetail(revId, ExcelFile, byBoq, ExchRate, discount, addedItem))
+            if (!ImportRevisionDetail(revId, ExcelFile, byBoq, ExchRate, discount, addedItem,CostConn))
                 return false;
             else
             {
-                UpdateTotalPrice(revId);
+                UpdateTotalPrice(revId, CostConn);
                 return true;
             }
         }
 
-        private bool InsertRevisionDetail(int revId, IFormFile ExcelFile, byte byBoq, double ExchRate, double disc, byte addedItem)
+
+        private bool ImportRevisionDetail(    int revId,    IFormFile ExcelFile,    byte byBoq,    double ExchRate,    double disc,    byte addedItem,    string CostConn)
         {
-            Boolean ret = true;
-
-            if (ExcelFile?.Length > 0)
+            if (ExcelFile == null || ExcelFile.Length <= 0)
             {
-                var stream = ExcelFile.OpenReadStream();
-                List<TblRevisionDetail> LstRevDetails = new List<TblRevisionDetail>();
-                List<TblMissingPrice> LstMissingPrice = new List<TblMissingPrice>();
+                return false;
+            }
 
+            bool ret = true;
+
+            ExcelPackage.LicenseContext =                LicenseContext.NonCommercial;
+
+            using (AccDbContext context =                new AccDbContext(CostConn))
+            using (var transaction =                context.Database.BeginTransaction())
+            {
                 try
                 {
-                    ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
-
-                    using (var package = new ExcelPackage(stream))
+                    using (Stream stream =
+                        ExcelFile.OpenReadStream())
+                    using (ExcelPackage package =
+                        new ExcelPackage(stream))
                     {
-                        var worksheet = package.Workbook.Worksheets.First();
-                        var rowCount = worksheet.Dimension.Rows;
-
-                        //RemoveExistingMissing
-                        //_dbContext.TblMissingPrices.RemoveRange(_dbContext.TblMissingPrices.Where(c => c.RevisionId == revId));
-                        //_dbContext.SaveChanges();
-                        string resComment, resCode = "", oldBoqRef = "";
-                        double resQty, Price,discount=0;
-
-                        if (disc > 0)
-                            discount = disc;
-
-                        for (var row = 2; row <= rowCount; row++)
+                        if (
+                            package.Workbook == null ||
+                            package.Workbook.Worksheets.Count == 0
+                        )
                         {
-                            try
-                            {
-                                string boqRef = worksheet.Cells[row, 1].Value == null ? "" : worksheet.Cells[row, 1].Value.ToString();
-
-                                if ((byBoq != 1) & (oldBoqRef != "") & (boqRef == ""))
-                                    boqRef = oldBoqRef;
-
-                                string boqDesc = worksheet.Cells[row, 3].Value == null ? "" : worksheet.Cells[row, 3].Value.ToString();
-                                double boqQty = worksheet.Cells[row, 5].Value == null ? 0 : (double)worksheet.Cells[row, 5].Value;
-
-                                if (byBoq == 1)
-                                {
-                                    if (((boqRef != "") && (boqDesc != "") && (boqQty != 0)))
-                                    {
-                                        Price = (worksheet.Cells[row, 6].Value == null) ? 0 : (double)worksheet.Cells[row, 6].Value;
-                                        if (discount==0)
-                                        discount = (worksheet.Cells[row, 7].Value == null) ? 0 : (double)worksheet.Cells[row, 7].Value;
-                                        resComment = worksheet.Cells[row, 10].Value == null ? "" : worksheet.Cells[row, 10].Value.ToString();
-                                        resQty = boqQty;
-
-                                        byte missPrice = 0;
-                                        if (Price <= 0 && boqRef != "")
-                                        {
-                                            missPrice = 1;
-                                        }
-
-                                        if ((boqRef != "") && (resQty > 0) && (Price >= 0))
-                                        {
-                                            var revdtl = new TblRevisionDetail()
-                                            {
-                                                RdRevisionId = revId,
-                                                RdResourceSeq = "0",
-                                                RdBoqItem = boqRef,
-                                                RdPrice = Math.Round(Price * (ExchRate > 0 ? ExchRate : 1),3),
-                                                RdPriceOrigCurrency = Math.Round(Price, 3),
-                                                RdQty = resQty,
-                                                RdComment = resComment,                                                
-                                                RdMissedPrice = missPrice,
-                                                RdDiscount = discount,
-                                                RdAddedItem= (byte?)(addedItem == null ? 0 : addedItem)
-                                            };
-                                            LstRevDetails.Add(revdtl);
-                                        }
-                                        oldBoqRef = boqRef;
-                                    }
-                                }
-                                else
-                                {
-
-                                    if (((boqRef != "") && (boqDesc != "") && (boqQty != 0)) || ((oldBoqRef != "") && ((worksheet.Cells[row, 6].Value == null ? "" : worksheet.Cells[row, 6].Value.ToString()) != "")))
-                                    {
-                                        resQty = worksheet.Cells[row, 10].Value == null ? 0 : (double)worksheet.Cells[row, 10].Value;
-                                        Price = (worksheet.Cells[row, 11].Value == null) ? 0 : (double)worksheet.Cells[row, 11].Value;
-                                        if (discount == 0)
-                                            discount = (worksheet.Cells[row, 12].Value == null) ? 0 : (double)worksheet.Cells[row, 12].Value;
-                                        resComment = worksheet.Cells[row, 15].Value == null ? "" : worksheet.Cells[row, 12].Value.ToString();
-
-                                        string resSeq = "0";
-                                        string boqItem = boqRef == "" ? oldBoqRef : boqRef;
-
-                                        resCode = worksheet.Cells[row, 7].Value == null ? "" : worksheet.Cells[row, 7].Value.ToString();
-
-                                        var result = _dbContext.TblBoqVds.SingleOrDefault(b => b.BoqItem == boqItem && b.BoqPackage == resCode);
-                                        if (result != null)
-                                            resSeq = result.BoqResSeq;
-
-                                        byte missPrice = 0;
-                                        //Insert missing prices
-                                        if (Price <= 0 && resSeq != "0")
-                                        {
-                                            //var missPrice = new TblMissingPrice()
-                                            //{
-                                            //    RevisionId = revId,
-                                            //    BoqResourceSeq = resSeq
-                                            //};
-                                            //LstMissingPrice.Add(missPrice);
-                                            missPrice = 1;
-                                        }
-
-                                        if ((resCode != "") && (resQty > 0) && (Price >= 0))
-                                        {
-                                            var revdtl = new TblRevisionDetail()
-                                            {
-                                                RdRevisionId = revId,
-                                                RdResourceSeq = resSeq,
-                                                RdBoqItem = boqRef,
-                                                RdPrice = Math.Round( Price * (ExchRate > 0 ? ExchRate : 1),3),
-                                                RdQty = resQty,
-                                                RdComment = resComment,
-                                                RdPriceOrigCurrency = Math.Round(Price,3),
-                                                RdMissedPrice = missPrice,
-                                                RdDiscount=discount,
-                                                RdAddedItem = (byte?)(addedItem == null ? 0 : addedItem)
-                                            };
-                                            LstRevDetails.Add(revdtl);
-                                        }
-                                        oldBoqRef = boqRef != "" ? boqRef : oldBoqRef;
-                                    }
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Console.WriteLine(ex.Message);
-                            }
+                            throw new Exception(
+                                "The uploaded Excel workbook does not contain any worksheets."
+                            );
                         }
+
+                        /*
+                         * Locate the BOQ sheet by name first.
+                         * If an older RFQ does not use the BOQ name,
+                         * use the first worksheet as a fallback.
+                         */
+                        ExcelWorksheet boqWorksheet =
+                            package.Workbook.Worksheets
+                                .FirstOrDefault(sheet =>
+                                    string.Equals(
+                                        sheet.Name.Trim(),
+                                        "BOQ",
+                                        StringComparison.OrdinalIgnoreCase
+                                    )
+                                )
+                            ??
+                            package.Workbook.Worksheets
+                                .FirstOrDefault();
+
+                        if (
+                            boqWorksheet == null ||
+                            boqWorksheet.Dimension == null
+                        )
+                        {
+                            throw new Exception(
+                                "The BOQ worksheet is empty or unavailable."
+                            );
+                        }
+
+                        double effectiveExchangeRate =
+                            ExchRate > 0
+                                ? ExchRate
+                                : 1;
+
+                        /*
+                         * Import prices from the BOQ worksheet.
+                         */
+                        if (byBoq == 1)
+                        {
+                            ret =
+                                ImportBoqLevelPrices(
+                                    context,
+                                    boqWorksheet,
+                                    revId,
+                                    effectiveExchangeRate,
+                                    addedItem
+                                )
+                                && ret;
+                        }
+                        else
+                        {
+                            /*
+                             * Any value other than 1 is treated as
+                             * resource-based RFQ import.
+                             */
+                            ret =
+                                ImportResourceLevelPrices(
+                                    context,
+                                    boqWorksheet,
+                                    revId,
+                                    effectiveExchangeRate,
+                                    addedItem
+                                )
+                                && ret;
+                        }
+
+                        /*
+                         * Save revision-price changes before importing
+                         * the condition responses.
+                         */
+                        context.SaveChanges();
+
+                        /*
+                         * Import Commercial Conditions for both:
+                         * byBoq = 1 and resource-based import.
+                         */
+                        ExcelWorksheet commercialWorksheet =
+                            FindWorksheet(
+                                package,
+                                "Commercial Conditions"
+                            );
+
+                        if (
+                            commercialWorksheet != null &&
+                            commercialWorksheet.Dimension != null
+                        )
+                        {
+                            ret =
+                                ImportCommercialConditionReplies(
+                                    context,
+                                    commercialWorksheet,
+                                    revId
+                                )
+                                && ret;
+                        }
+
+                        /*
+                         * Import Technical Conditions for both:
+                         * byBoq = 1 and resource-based import.
+                         */
+                        ExcelWorksheet technicalWorksheet =
+                            FindWorksheet(
+                                package,
+                                "Technical Conditions"
+                            );
+
+                        if (
+                            technicalWorksheet != null &&
+                            technicalWorksheet.Dimension != null
+                        )
+                        {
+                            ret =
+                                ImportTechnicalConditionReplies(
+                                    context,
+                                    technicalWorksheet,
+                                    revId
+                                )
+                                && ret;
+                        }
+
+                        context.SaveChanges();
                     }
 
-                    //if (LstMissingPrice.Count()>0 )
-                    //{ 
-                    //    _dbContext.AddRange(LstMissingPrice);
-                    //    ret = false;
-                    //}
-                    //else
-                    //{ 
-                    _dbContext.AddRange(LstRevDetails);
-                    ret = true;
-                    //}
+                    transaction.Commit();
 
-                    _dbContext.SaveChanges();
+                    return ret;
                 }
-
                 catch (Exception ex)
                 {
-                    Console.WriteLine(ex.Message);
+                    transaction.Rollback();
+
+                    Console.WriteLine(
+                        "ImportRevisionDetail error: " +
+                        ex.Message
+                    );
+
+                    if (ex.InnerException != null)
+                    {
+                        Console.WriteLine(
+                            "ImportRevisionDetail inner error: " +
+                            ex.InnerException.Message
+                        );
+                    }
+
+                    return false;
+                }
+            }
+        }
+
+
+        private bool ImportBoqLevelPrices(
+    AccDbContext context,
+    ExcelWorksheet worksheet,
+    int revId,
+    double exchangeRate,
+    byte addedItem)
+        {
+            bool success = true;
+
+            int firstDataRow = GetFirstDataRow(worksheet, "BOQ");
+
+            int rowCount =
+                worksheet.Dimension.End.Row;
+
+            for (
+                int row = firstDataRow;
+                row <= rowCount;
+                row++
+            )
+            {
+                try
+                {
+                    /*
+                     * BOQ RFQ structure:
+                     *
+                     * B = BOQ Item
+                     * D = BOQ Description
+                     * E = Unit
+                     * F = Quantity
+                     * G = Unit Price
+                     * H = Total Price
+                     * I = Comments
+                     */
+                    string boqItem =
+                        GetExcelText(
+                            worksheet.Cells[row, 2]
+                        );
+
+                    double quantity =
+                        GetExcelDouble(
+                            worksheet.Cells[row, 6]
+                        );
+
+                    if (
+                        string.IsNullOrWhiteSpace(boqItem) ||
+                        quantity <= 0
+                    )
+                    {
+                        continue;
+                    }
+
+                    double originalUnitPrice =
+                        GetExcelDouble(
+                            worksheet.Cells[row, 7]
+                        );
+
+                    double originalTotalPrice =
+                        GetExcelDouble(
+                            worksheet.Cells[row, 8]
+                        );
+
+                    string comments =
+                        GetExcelText(
+                            worksheet.Cells[row, 9]
+                        );
+
+                    if (
+                        originalTotalPrice == 0 &&
+                        originalUnitPrice != 0
+                    )
+                    {
+                        originalTotalPrice =
+                            quantity *
+                            originalUnitPrice;
+                    }
+
+                    double convertedUnitPrice =
+                        Math.Round(
+                            originalUnitPrice *
+                            exchangeRate,
+                            3
+                        );
+
+                    double convertedTotalPrice =
+                        Math.Round(
+                            originalTotalPrice *
+                            exchangeRate,
+                            3
+                        );
+
+                    byte missedPrice =
+                        originalUnitPrice <= 0
+                            ? (byte)1
+                            : (byte)0;
+
+                    const string resourceSeq =
+                        "0";
+
+                    /*
+                     * Update the existing revision detail.
+                     * Insert only if the revision did not contain the row.
+                     */
+                    TblRevisionDetail revisionDetail =
+                        context
+                            .TblRevisionDetails
+                            .FirstOrDefault(item =>
+                                item.RdRevisionId == revId &&
+                                item.RdBoqItem == boqItem &&
+                                item.RdResourceSeq == resourceSeq
+                            );
+
+                    if (revisionDetail == null)
+                    {
+                        revisionDetail =
+                            new TblRevisionDetail
+                            {
+                                RdRevisionId =
+                                    revId,
+
+                                RdResourceSeq =
+                                    resourceSeq,
+
+                                RdBoqItem =
+                                    boqItem
+                            };
+
+                        context
+                            .TblRevisionDetails
+                            .Add(revisionDetail);
+                    }
+
+                    revisionDetail.RdQty =
+                        quantity;
+
+                    revisionDetail.RdPrice =
+                        convertedUnitPrice;
+
+                    revisionDetail.RdPriceOrigCurrency =
+                        Math.Round(
+                            originalUnitPrice,
+                            3
+                        );
+
+                    revisionDetail.RdComment =
+                        comments;
+
+                    revisionDetail.RdMissedPrice =
+                        missedPrice;
+
+                    revisionDetail.RdDiscount =
+                        0;
+
+                    revisionDetail.UnitPriceAfterDiscount =
+                        convertedUnitPrice;
+
+                    revisionDetail.TotalPrice =
+                        convertedTotalPrice;
+
+                    revisionDetail.IsAlternative =
+                        false;
+
+                    revisionDetail.IsNew =
+                        false;
+
+                    revisionDetail.RdAddedItem =
+                        addedItem;
+                }
+                catch (Exception rowException)
+                {
+                    success = false;
+
+                    Console.WriteLine(
+                        "BOQ price import, row " +
+                        row +
+                        ": " +
+                        rowException.Message
+                    );
                 }
             }
 
-            return ret;
+            return success;
         }
 
-        public void UpdateTotalPrice(int revId)
+        private bool ImportResourceLevelPrices(
+    AccDbContext context,
+    ExcelWorksheet worksheet,
+    int revId,
+    double exchangeRate,
+    byte addedItem)
         {
-            var result = _dbContext.TblSupplierPackageRevisions.SingleOrDefault(b => b.PrRevNo == 0 && b.PrRevId == revId);
+            bool success = true;
+
+            int firstDataRow =
+                GetFirstDataRow(
+                    worksheet,
+                    "RESOURCE"
+                );
+
+            int rowCount =
+                worksheet.Dimension.End.Row;
+
+            /*
+             * Load the revision resources once.
+             * This avoids one revision-detail query for every Excel row.
+             */
+            List<TblRevisionDetail> revisionDetails =
+                context
+                    .TblRevisionDetails
+                    .Where(item =>
+                        item.RdRevisionId == revId
+                    )
+                    .ToList();
+
+            /*
+             * Load the resource library once.
+             */
+            var resources =
+                context
+                    .TblResources
+                    .Select(resource => new
+                    {
+                        resource.ResSeq,
+                        resource.ResDescription
+                    })
+                    .ToList();
+
+            for (
+                int row = firstDataRow;
+                row <= rowCount;
+                row++
+            )
+            {
+                try
+                {
+                    string resourceDescription =
+                        GetExcelText(
+                            worksheet.Cells[row, 3]
+                        );
+
+                    if (
+                        string.IsNullOrWhiteSpace(
+                            resourceDescription
+                        )
+                    )
+                    {
+                        continue;
+                    }
+
+                    string normalizedDescription =
+                        NormalizeLookupText(
+                            resourceDescription
+                        );
+
+                    /*
+                     * Match Column C against TblResources.ResDescription.
+                     */
+                    var matchedResources =
+                        resources
+                            .Where(resource =>
+                                NormalizeLookupText(
+                                    resource.ResDescription
+                                )
+                                ==
+                                normalizedDescription
+                            )
+                            .ToList();
+
+                    if (matchedResources.Count == 0)
+                    {
+                        success = false;
+
+                        Console.WriteLine(
+                            "Resource import, row " +
+                            row +
+                            ": Resource was not found in TblResources: " +
+                            resourceDescription
+                        );
+
+                        continue;
+                    }
+
+                    /*
+                     * Do not silently select an arbitrary resource
+                     * if duplicate descriptions exist.
+                     */
+                    if (matchedResources.Count > 1)
+                    {
+                        success = false;
+
+                        Console.WriteLine(
+                            "Resource import, row " +
+                            row +
+                            ": More than one resource has the description: " +
+                            resourceDescription
+                        );
+
+                        continue;
+                    }
+
+                    string resourceSeq =
+                        Convert.ToString(
+                            matchedResources[0].ResSeq
+                        );
+
+                    TblRevisionDetail revisionDetail =
+                        revisionDetails
+                            .FirstOrDefault(item =>
+                                string.Equals(
+                                    Convert.ToString(
+                                        item.RdResourceSeq
+                                    ),
+                                    resourceSeq,
+                                    StringComparison.OrdinalIgnoreCase
+                                )
+                            );
+
+                    if (revisionDetail == null)
+                    {
+                        success = false;
+
+                        Console.WriteLine(
+                            "Resource import, row " +
+                            row +
+                            ": Revision detail was not found for ResSeq " +
+                            resourceSeq +
+                            ", description " +
+                            resourceDescription
+                        );
+
+                        continue;
+                    }
+
+                    double resourceQuantity =
+                        GetExcelDouble(
+                            worksheet.Cells[row, 5]
+                        );
+
+                    double originalUnitPrice =
+                        GetExcelDouble(
+                            worksheet.Cells[row, 6]
+                        );
+
+                    double originalTotalPrice =
+                        GetExcelDouble(
+                            worksheet.Cells[row, 7]
+                        );
+
+                    string comments =
+                        GetExcelText(
+                            worksheet.Cells[row, 8]
+                        );
+
+                    if (
+                        resourceQuantity <= 0 &&
+                        revisionDetail.RdQty > 0
+                    )
+                    {
+                        /*
+                         * Preserve the existing revision quantity when
+                         * the supplier did not return a quantity.
+                         */
+                        resourceQuantity =
+                            Convert.ToDouble(
+                                revisionDetail.RdQty
+                            );
+                    }
+
+                    if (
+                        originalTotalPrice == 0 &&
+                        originalUnitPrice != 0 &&
+                        resourceQuantity > 0
+                    )
+                    {
+                        originalTotalPrice =
+                            resourceQuantity *
+                            originalUnitPrice;
+                    }
+
+                    /*
+                     * The updated resource RFQ does not contain a discount
+                     * column. The requested behavior is the same as byBoq:
+                     * RdDiscount = 0.
+                     */
+                    double convertedUnitPrice =
+                        Math.Round(
+                            originalUnitPrice *
+                            exchangeRate,
+                            3
+                        );
+
+                    double convertedTotalPrice =
+                        Math.Round(
+                            originalTotalPrice *
+                            exchangeRate,
+                            3
+                        );
+
+                    byte missedPrice =
+                        originalUnitPrice <= 0
+                            ? (byte)1
+                            : (byte)0;
+
+                    revisionDetail.RdQty =
+                        resourceQuantity;
+
+                    revisionDetail.RdPrice =
+                        convertedUnitPrice;
+
+                    revisionDetail.RdPriceOrigCurrency =
+                        Math.Round(
+                            originalUnitPrice,
+                            3
+                        );
+
+                    revisionDetail.RdComment =
+                        comments;
+
+                    revisionDetail.RdMissedPrice =
+                        missedPrice;
+
+                    revisionDetail.RdDiscount =
+                        0;
+
+                    revisionDetail.UnitPriceAfterDiscount =
+                        convertedUnitPrice;
+
+                    revisionDetail.TotalPrice =
+                        convertedTotalPrice;
+
+                    revisionDetail.IsAlternative =
+                        false;
+
+                    revisionDetail.IsNew =
+                        false;
+
+                    revisionDetail.RdAddedItem =
+                        addedItem;
+                }
+                catch (Exception rowException)
+                {
+                    success = false;
+
+                    Console.WriteLine(
+                        "Resource price import, row " +
+                        row +
+                        ": " +
+                        rowException.Message
+                    );
+                }
+            }
+
+            return success;
+        }
+
+        private bool ImportCommercialConditionReplies(    AccDbContext context,    ExcelWorksheet worksheet,    int revId)
+        {
+            bool success = true;
+
+            int rowCount =
+                worksheet.Dimension.End.Row;
+
+            /*
+             * Load the MasterProjects condition library.
+             */
+            var conditionLibrary =
+                _mdbContext
+                    .TblComConds
+                    .Select(condition => new
+                    {
+                        condition.CmSeq,
+                        condition.CmDescription
+                    })
+                    .ToList();
+
+            /*
+             * Load revision replies once.
+             */
+            List<TblSuppComCondReply> revisionReplies =
+                context
+                    .TblSuppComCondReplies
+                    .Where(reply =>
+                        reply.CdRevisionId == revId
+                    )
+                    .ToList();
+
+            /*
+             * Row 1 contains:
+             * A Condition
+             * B ACC Condition
+             * C Supplier Condition
+             */
+            for (
+                int row = 2;
+                row <= rowCount;
+                row++
+            )
+            {
+                try
+                {
+                    string conditionDescription =
+                        GetExcelText(
+                            worksheet.Cells[row, 1]
+                        );
+
+                    string supplierReply =
+                        GetExcelText(
+                            worksheet.Cells[row, 3]
+                        );
+
+                    if (
+                        string.IsNullOrWhiteSpace(
+                            conditionDescription
+                        )
+                    )
+                    {
+                        continue;
+                    }
+
+                    string normalizedDescription =
+                        NormalizeLookupText(
+                            conditionDescription
+                        );
+
+                    var matchingConditions =
+                        conditionLibrary
+                            .Where(condition =>
+                                NormalizeLookupText(
+                                    condition.CmDescription
+                                )
+                                ==
+                                normalizedDescription
+                            )
+                            .ToList();
+
+                    if (matchingConditions.Count == 0)
+                    {
+                        success = false;
+
+                        Console.WriteLine(
+                            "Commercial Conditions, row " +
+                            row +
+                            ": Condition was not found in MasterProjects.dbo.tblComCond: " +
+                            conditionDescription
+                        );
+
+                        continue;
+                    }
+
+                    if (matchingConditions.Count > 1)
+                    {
+                        success = false;
+
+                        Console.WriteLine(
+                            "Commercial Conditions, row " +
+                            row +
+                            ": Duplicate condition descriptions exist in tblComCond: " +
+                            conditionDescription
+                        );
+
+                        continue;
+                    }
+
+                    int conditionId =
+                        Convert.ToInt32(
+                            matchingConditions[0].CmSeq
+                        );
+
+                    TblSuppComCondReply reply =
+                        revisionReplies
+                            .FirstOrDefault(item =>
+                                item.CdComConId ==
+                                    conditionId
+                            );
+
+                    if (reply == null)
+                    {
+                        success = false;
+
+                        Console.WriteLine(
+                            "Commercial Conditions, row " +
+                            row +
+                            ": tblSuppComCondReply was not found for Revision ID " +
+                            revId +
+                            " and Condition ID " +
+                            conditionId
+                        );
+
+                        continue;
+                    }
+
+                    /*
+                     * Update supplier response from Column C.
+                     */
+                    reply.CdSuppReply =
+                        supplierReply;
+                }
+                catch (Exception rowException)
+                {
+                    success = false;
+
+                    Console.WriteLine(
+                        "Commercial Conditions, row " +
+                        row +
+                        ": " +
+                        rowException.Message
+                    );
+                }
+            }
+
+            return success;
+        }
+
+        private bool ImportTechnicalConditionReplies(    AccDbContext context,    ExcelWorksheet worksheet,    int revId)
+        {
+            bool success = true;
+
+            int rowCount =
+                worksheet.Dimension.End.Row;
+
+            /*
+             * Load conditions for the current sheet by description.
+             *
+             * If the same Technical Condition description can exist
+             * in multiple packages, the current code detects it as
+             * ambiguous rather than updating the wrong record.
+             */
+            var conditionLibrary =
+                _mdbContext
+                    .TblTechConds
+                    .Select(condition => new
+                    {
+                        condition.TcSeq,
+                        condition.TcDescription
+                    })
+                    .ToList();
+
+            List<TblSuppTechCondReply> revisionReplies =
+                context
+                    .TblSuppTechCondReplies
+                    .Where(reply =>
+                        reply.TcRevisionId == revId
+                    )
+                    .ToList();
+
+            /*
+             * Row 1 contains:
+             * A Condition
+             * B ACC Condition
+             * C Supplier Condition
+             */
+            for (
+                int row = 2;
+                row <= rowCount;
+                row++
+            )
+            {
+                try
+                {
+                    string conditionDescription =
+                        GetExcelText(
+                            worksheet.Cells[row, 1]
+                        );
+
+                    string supplierReply =
+                        GetExcelText(
+                            worksheet.Cells[row, 3]
+                        );
+
+                    if (
+                        string.IsNullOrWhiteSpace(
+                            conditionDescription
+                        )
+                    )
+                    {
+                        continue;
+                    }
+
+                    string normalizedDescription =
+                        NormalizeLookupText(
+                            conditionDescription
+                        );
+
+                    var matchingConditions =
+                        conditionLibrary
+                            .Where(condition =>
+                                NormalizeLookupText(
+                                    condition.TcDescription
+                                )
+                                ==
+                                normalizedDescription
+                            )
+                            .ToList();
+
+                    if (matchingConditions.Count == 0)
+                    {
+                        success = false;
+
+                        Console.WriteLine(
+                            "Technical Conditions, row " +
+                            row +
+                            ": Condition was not found in MasterProjects.dbo.tblTechCond: " +
+                            conditionDescription
+                        );
+
+                        continue;
+                    }
+
+                    if (matchingConditions.Count > 1)
+                    {
+                        success = false;
+
+                        Console.WriteLine(
+                            "Technical Conditions, row " +
+                            row +
+                            ": Duplicate technical-condition descriptions exist: " +
+                            conditionDescription
+                        );
+
+                        continue;
+                    }
+
+                    int conditionId =
+                        Convert.ToInt32(
+                            matchingConditions[0].TcSeq
+                        );
+
+                    TblSuppTechCondReply reply =
+                        revisionReplies
+                            .FirstOrDefault(item =>
+                                item.TcTechConId ==
+                                    conditionId
+                            );
+
+                    if (reply == null)
+                    {
+                        success = false;
+
+                        Console.WriteLine(
+                            "Technical Conditions, row " +
+                            row +
+                            ": tblSuppTechCondReply was not found for Revision ID " +
+                            revId +
+                            " and Condition ID " +
+                            conditionId
+                        );
+
+                        continue;
+                    }
+
+                    /*
+                     * Update supplier response from Column C.
+                     */
+                    reply.TcSuppReply =
+                        supplierReply;
+                }
+                catch (Exception rowException)
+                {
+                    success = false;
+
+                    Console.WriteLine(
+                        "Technical Conditions, row " +
+                        row +
+                        ": " +
+                        rowException.Message
+                    );
+                }
+            }
+
+            return success;
+        }
+
+        private static ExcelWorksheet FindWorksheet(    ExcelPackage package,    string expectedName)
+        {
+            if (
+                package == null ||
+                package.Workbook == null ||
+                package.Workbook.Worksheets.Count == 0
+            )
+            {
+                return null;
+            }
+
+            string normalizedExpectedName =
+                NormalizeLookupText(
+                    expectedName
+                );
+
+            return package
+                .Workbook
+                .Worksheets
+                .FirstOrDefault(sheet =>
+                    NormalizeLookupText(
+                        sheet.Name
+                    )
+                    ==
+                    normalizedExpectedName
+                );
+        }
+
+        private static int GetFirstDataRow(
+    ExcelWorksheet worksheet,
+    string importType)
+        {
+            if (
+                worksheet == null ||
+                worksheet.Dimension == null
+            )
+            {
+                return 2;
+            }
+
+            int lastRow =
+                worksheet.Dimension.End.Row;
+
+            if (
+                string.Equals(
+                    importType,
+                    "RESOURCE",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                for (
+                    int row = 2;
+                    row <= lastRow;
+                    row++
+                )
+                {
+                    string resourceDescription =
+                        GetExcelText(
+                            worksheet.Cells[row, 3]
+                        );
+
+                    if (
+                        !string.IsNullOrWhiteSpace(
+                            resourceDescription
+                        )
+                    )
+                    {
+                        return row;
+                    }
+                }
+            }
+            else
+            {
+                for (
+                    int row = 2;
+                    row <= lastRow;
+                    row++
+                )
+                {
+                    string boqItem =
+                        GetExcelText(
+                            worksheet.Cells[row, 2]
+                        );
+
+                    if (
+                        !string.IsNullOrWhiteSpace(
+                            boqItem
+                        )
+                    )
+                    {
+                        return row;
+                    }
+                }
+            }
+
+            return 2;
+        }
+
+        private static string NormalizeLookupText(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return string.Empty;
+            }
+
+            string normalized =
+                value
+                    .Replace("\r", " ")
+                    .Replace("\n", " ")
+                    .Replace("\t", " ")
+                    .Trim();
+
+            while (normalized.Contains("  "))
+            {
+                normalized =
+                    normalized.Replace(
+                        "  ",
+                        " "
+                    );
+            }
+
+            return normalized.ToUpperInvariant();
+        }
+
+
+        //private bool ImportRevisionDetail(int revId, IFormFile ExcelFile, byte byBoq, double ExchRate, double disc, byte addedItem, string CostConn)
+        //{
+        //    if (ExcelFile == null || ExcelFile.Length <= 0)
+        //    {
+        //        return false;
+        //    }
+
+        //    bool ret = true;
+
+        //    using (AccDbContext _context = new AccDbContext(CostConn))
+        //    using (var transaction = _context.Database.BeginTransaction())
+        //    {
+        //        try
+        //        {
+        //            ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+
+        //            using (Stream stream = ExcelFile.OpenReadStream())
+        //            using (ExcelPackage package = new ExcelPackage(stream))
+        //            {
+        //                ExcelWorksheet worksheet =
+        //                    package.Workbook.Worksheets.FirstOrDefault();
+
+        //                if (worksheet == null || worksheet.Dimension == null)
+        //                {
+        //                    return false;
+        //                }
+
+        //                int rowCount = worksheet.Dimension.End.Row;
+
+        //                string oldBoqRef = string.Empty;
+
+        //                double exchangeRate =
+        //                    ExchRate > 0 ? ExchRate : 1;
+
+        //                /*
+        //                 * Attached BOQ supplier Excel structure:
+        //                 *
+        //                 * Column B = BOQ Item
+        //                 * Column D = Bill Description
+        //                 * Column E = Unit
+        //                 * Column F = Quantity
+        //                 * Column G = Unit Price
+        //                 * Column H = Total Price
+        //                 * Column I = Comments
+        //                 *
+        //                 * Resource-level old format:
+        //                 *
+        //                 * Column G  = Resource Code
+        //                 * Column J  = Resource Quantity
+        //                 * Column K  = Unit Price
+        //                 * Column L  = Discount
+        //                 * Column O  = Comment
+        //                 */
+
+        //                for (int row = 2; row <= rowCount; row++)
+        //                {
+        //                    try
+        //                    {
+        //                        string boqRef =
+        //                            GetExcelText(
+        //                                worksheet.Cells[row, 2]
+        //                            );
+
+        //                        if (
+        //                            byBoq != 1 &&
+        //                            string.IsNullOrWhiteSpace(boqRef) &&
+        //                            !string.IsNullOrWhiteSpace(oldBoqRef)
+        //                        )
+        //                        {
+        //                            boqRef = oldBoqRef;
+        //                        }
+
+        //                        string boqDescription =
+        //                            GetExcelText(
+        //                                worksheet.Cells[row, 4]
+        //                            );
+
+        //                        double boqQty =
+        //                            GetExcelDouble(
+        //                                worksheet.Cells[row, 6]
+        //                            );
+
+        //                        /*
+        //                         * Skip headings and blank rows.
+        //                         *
+        //                         * A valid RFQ price row must contain:
+        //                         * 1. BOQ item
+        //                         * 2. Quantity
+        //                         *
+        //                         * Description is not mandatory because some supplier
+        //                         * formats may leave it blank while BOQ Item is present.
+        //                         */
+        //                        if (
+        //                            string.IsNullOrWhiteSpace(boqRef) ||
+        //                            boqQty <= 0
+        //                        )
+        //                        {
+        //                            continue;
+        //                        }
+
+        //                        if (byBoq == 1)
+        //                        {
+        //                            /*
+        //                             * BOQ-level supplier quotation import.
+        //                             *
+        //                             * G = Unit Price
+        //                             * H = Total Price
+        //                             * I = Comments
+        //                             */
+
+        //                            double unitPriceOriginal =
+        //                                GetExcelDouble(
+        //                                    worksheet.Cells[row, 7]
+        //                                );
+
+        //                            double totalPriceOriginal =
+        //                                GetExcelDouble(
+        //                                    worksheet.Cells[row, 8]
+        //                                );
+
+        //                            string comments =
+        //                                GetExcelText(
+        //                                    worksheet.Cells[row, 9]
+        //                                );
+
+        //                            /*
+        //                             * If the supplier left Total Price empty,
+        //                             * derive it from Quantity x Unit Price.
+        //                             */
+        //                            if (
+        //                                totalPriceOriginal == 0 &&
+        //                                unitPriceOriginal != 0 &&
+        //                                boqQty > 0
+        //                            )
+        //                            {
+        //                                totalPriceOriginal =
+        //                                    boqQty * unitPriceOriginal;
+        //                            }
+
+        //                            double convertedUnitPrice =
+        //                                Math.Round(
+        //                                    unitPriceOriginal * exchangeRate,
+        //                                    3
+        //                                );
+
+        //                            double convertedTotalPrice =
+        //                                Math.Round(
+        //                                    totalPriceOriginal * exchangeRate,
+        //                                    3
+        //                                );
+
+        //                            byte missedPrice =
+        //                                unitPriceOriginal <= 0
+        //                                    ? (byte)1
+        //                                    : (byte)0;
+
+        //                            string resourceSeq = "0";
+
+        //                            /*
+        //                             * Update existing revision row instead of
+        //                             * inserting another duplicate row.
+        //                             */
+        //                            TblRevisionDetail revisionDetail =
+        //                                _context.TblRevisionDetails
+        //                                    .FirstOrDefault(
+        //                                        item =>
+        //                                            item.RdRevisionId == revId &&
+        //                                            item.RdBoqItem == boqRef &&
+        //                                            item.RdResourceSeq == resourceSeq
+        //                                    );
+
+        //                            if (revisionDetail == null)
+        //                            {
+        //                                revisionDetail =
+        //                                    new TblRevisionDetail
+        //                                    {
+        //                                        RdRevisionId = revId,
+        //                                        RdResourceSeq = resourceSeq,
+        //                                        RdBoqItem = boqRef
+        //                                    };
+
+        //                                _context.TblRevisionDetails.Add(
+        //                                    revisionDetail
+        //                                );
+        //                            }
+
+        //                            revisionDetail.RdQty =
+        //                                boqQty;
+
+        //                            revisionDetail.RdPrice =
+        //                                convertedUnitPrice;
+
+        //                            revisionDetail.RdPriceOrigCurrency =
+        //                                Math.Round(
+        //                                    unitPriceOriginal,
+        //                                    3
+        //                                );
+
+        //                            revisionDetail.RdComment =
+        //                                comments;
+
+        //                            revisionDetail.RdMissedPrice =
+        //                                missedPrice;
+
+        //                            revisionDetail.RdDiscount =
+        //                                0;
+
+        //                            revisionDetail.UnitPriceAfterDiscount =
+        //                                convertedUnitPrice;
+
+        //                            revisionDetail.TotalPrice =
+        //                                convertedTotalPrice;
+
+        //                            revisionDetail.IsAlternative =
+        //                                false;
+
+        //                            revisionDetail.IsNew =
+        //                                false;
+
+        //                            revisionDetail.RdAddedItem =
+        //                                addedItem;
+
+        //                            oldBoqRef = boqRef;
+        //                        }
+        //                        else
+        //                        {
+        //                            /*
+        //                             * Existing resource-level import format.
+        //                             */
+
+        //                            string resourceCode =
+        //                                GetExcelText(
+        //                                    worksheet.Cells[row, 7]
+        //                                );
+
+        //                            double resourceQty =
+        //                                GetExcelDouble(
+        //                                    worksheet.Cells[row, 10]
+        //                                );
+
+        //                            double unitPriceOriginal =
+        //                                GetExcelDouble(
+        //                                    worksheet.Cells[row, 11]
+        //                                );
+
+        //                            double rowDiscount =
+        //                                disc > 0
+        //                                    ? disc
+        //                                    : GetExcelDouble(
+        //                                        worksheet.Cells[row, 12]
+        //                                    );
+
+        //                            string comments =
+        //                                GetExcelText(
+        //                                    worksheet.Cells[row, 15]
+        //                                );
+
+        //                            string boqItem =
+        //                                string.IsNullOrWhiteSpace(boqRef)
+        //                                    ? oldBoqRef
+        //                                    : boqRef;
+
+        //                            if (
+        //                                string.IsNullOrWhiteSpace(boqItem) ||
+        //                                string.IsNullOrWhiteSpace(resourceCode) ||
+        //                                resourceQty <= 0
+        //                            )
+        //                            {
+        //                                continue;
+        //                            }
+
+        //                            string resourceSeq = "0";
+
+        //                            var boqResource =
+        //                                (
+        //                                    from boq in _context.TblBoqVds
+        //                                    join originalBoq
+        //                                        in _context.TblOriginalBoqVds
+        //                                        on boq.BoqItem
+        //                                        equals originalBoq.ItemO
+        //                                    where
+        //                                        boq.BoqItem == boqItem &&
+        //                                        boq.BoqPackage == resourceCode
+        //                                    select boq
+        //                                )
+        //                                .FirstOrDefault();
+
+        //                            if (
+        //                                boqResource != null &&
+        //                                !string.IsNullOrWhiteSpace(
+        //                                    boqResource.BoqResSeq
+        //                                )
+        //                            )
+        //                            {
+        //                                resourceSeq =
+        //                                    boqResource.BoqResSeq;
+        //                            }
+
+        //                            byte missedPrice =
+        //                                unitPriceOriginal <= 0 &&
+        //                                resourceSeq != "0"
+        //                                    ? (byte)1
+        //                                    : (byte)0;
+
+        //                            double convertedUnitPrice =
+        //                                Math.Round(
+        //                                    unitPriceOriginal * exchangeRate,
+        //                                    3
+        //                                );
+
+        //                            /*
+        //                             * UnitPriceAfterDiscount:
+        //                             * The imported price is reduced by the
+        //                             * applicable percentage discount.
+        //                             */
+        //                            double unitPriceAfterDiscountOriginal =
+        //                                unitPriceOriginal;
+
+        //                            if (rowDiscount > 0)
+        //                            {
+        //                                unitPriceAfterDiscountOriginal =
+        //                                    unitPriceOriginal -
+        //                                    (
+        //                                        unitPriceOriginal *
+        //                                        rowDiscount /
+        //                                        100
+        //                                    );
+        //                            }
+
+        //                            double convertedUnitPriceAfterDiscount =
+        //                                Math.Round(
+        //                                    unitPriceAfterDiscountOriginal *
+        //                                    exchangeRate,
+        //                                    3
+        //                                );
+
+        //                            double convertedTotalPrice =
+        //                                Math.Round(
+        //                                    resourceQty *
+        //                                    convertedUnitPriceAfterDiscount,
+        //                                    3
+        //                                );
+
+        //                            TblRevisionDetail revisionDetail =
+        //                                _context.TblRevisionDetails
+        //                                    .FirstOrDefault(
+        //                                        item =>
+        //                                            item.RdRevisionId == revId &&
+        //                                            item.RdBoqItem == boqItem &&
+        //                                            item.RdResourceSeq ==
+        //                                                resourceSeq
+        //                                    );
+
+        //                            if (revisionDetail == null)
+        //                            {
+        //                                revisionDetail =
+        //                                    new TblRevisionDetail
+        //                                    {
+        //                                        RdRevisionId = revId,
+        //                                        RdResourceSeq = resourceSeq,
+        //                                        RdBoqItem = boqItem
+        //                                    };
+
+        //                                _context.TblRevisionDetails.Add(
+        //                                    revisionDetail
+        //                                );
+        //                            }
+
+        //                            revisionDetail.RdQty =
+        //                                resourceQty;
+
+        //                            revisionDetail.RdPrice =
+        //                                convertedUnitPrice;
+
+        //                            revisionDetail.RdPriceOrigCurrency =
+        //                                Math.Round(
+        //                                    unitPriceOriginal,
+        //                                    3
+        //                                );
+
+        //                            revisionDetail.RdComment =
+        //                                comments;
+
+        //                            revisionDetail.RdMissedPrice =
+        //                                missedPrice;
+
+        //                            revisionDetail.RdDiscount =
+        //                                rowDiscount;
+
+        //                            revisionDetail.UnitPriceAfterDiscount =
+        //                                convertedUnitPriceAfterDiscount;
+
+        //                            revisionDetail.TotalPrice =
+        //                                convertedTotalPrice;
+
+        //                            revisionDetail.IsAlternative =
+        //                                false;
+
+        //                            revisionDetail.IsNew =
+        //                                false;
+
+        //                            revisionDetail.RdAddedItem =
+        //                                addedItem;
+
+        //                            oldBoqRef = boqItem;
+        //                        }
+        //                    }
+        //                    catch (Exception rowException)
+        //                    {
+        //                        ret = false;
+
+        //                        Console.WriteLine(
+        //                            "ImportRevisionDetail row " +
+        //                            row +
+        //                            " error: " +
+        //                            rowException.Message
+        //                        );
+        //                    }
+        //                }
+        //            }
+
+        //            _context.SaveChanges();
+
+        //            transaction.Commit();
+        //        }
+        //        catch (Exception ex)
+        //        {
+        //            transaction.Rollback();
+
+        //            ret = false;
+
+        //            Console.WriteLine(
+        //                "ImportRevisionDetail error: " +
+        //                ex.Message
+        //            );
+
+        //            if (ex.InnerException != null)
+        //            {
+        //                Console.WriteLine(
+        //                    "ImportRevisionDetail inner error: " +
+        //                    ex.InnerException.Message
+        //                );
+        //            }
+        //        }
+        //    }
+
+        //    return ret;
+        //}
+
+        private static string GetExcelText(ExcelRange cell)
+        {
+            if (cell == null || cell.Value == null)
+            {
+                return string.Empty;
+            }
+
+            return cell.Text == null
+                ? string.Empty
+                : cell.Text.Trim();
+        }
+
+        private static double GetExcelDouble(ExcelRange cell)
+        {
+            if (cell == null || cell.Value == null)
+            {
+                return 0;
+            }
+
+            double value;
+
+            if (
+                double.TryParse(
+                    Convert.ToString(
+                        cell.Value,
+                        System.Globalization.CultureInfo.InvariantCulture
+                    ),
+                    System.Globalization.NumberStyles.Any,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out value
+                )
+            )
+            {
+                return value;
+            }
+
+            /*
+             * Try the displayed Excel text using the current culture.
+             */
+            if (
+                double.TryParse(
+                    cell.Text,
+                    System.Globalization.NumberStyles.Any,
+                    System.Globalization.CultureInfo.CurrentCulture,
+                    out value
+                )
+            )
+            {
+                return value;
+            }
+
+            /*
+             * Last attempt for values containing comma separators.
+             */
+            string cleanedValue =
+                (cell.Text ?? string.Empty)
+                    .Replace(",", string.Empty)
+                    .Trim();
+
+            if (
+                double.TryParse(
+                    cleanedValue,
+                    System.Globalization.NumberStyles.Any,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out value
+                )
+            )
+            {
+                return value;
+            }
+
+            return 0;
+        }
+
+        //private bool ImportRevisionDetail(int revId, IFormFile ExcelFile, byte byBoq, double ExchRate, double disc, byte addedItem ,string CostConn)
+        //{
+        //    AccDbContext _context = new AccDbContext(CostConn);
+
+        //    Boolean ret = true;
+
+        //    if (ExcelFile?.Length > 0)
+        //    {
+        //        var stream = ExcelFile.OpenReadStream();
+        //        List<TblRevisionDetail> LstRevDetails = new List<TblRevisionDetail>();
+        //        List<TblMissingPrice> LstMissingPrice = new List<TblMissingPrice>();
+
+        //        try
+        //        {
+        //            ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+
+        //            using (var package = new ExcelPackage(stream))
+        //            {
+        //                var worksheet = package.Workbook.Worksheets.First();
+        //                var rowCount = worksheet.Dimension.Rows;
+
+        //                //RemoveExistingMissing
+        //                //_context.TblMissingPrices.RemoveRange(_context.TblMissingPrices.Where(c => c.RevisionId == revId));
+        //                //_context.SaveChanges();
+        //                string resComment, resCode = "", oldBoqRef = "";
+        //                double resQty, Price,discount=0;
+
+        //                if (disc > 0)
+        //                    discount = disc;
+
+        //                for (var row = 2; row <= rowCount; row++)
+        //                {
+        //                    try
+        //                    {
+        //                        string boqRef = worksheet.Cells[row, 2].Value == null ? "" : worksheet.Cells[row, 2].Value.ToString();
+
+        //                        if ((byBoq != 1) & (oldBoqRef != "") & (boqRef == ""))
+        //                            boqRef = oldBoqRef;
+
+        //                        string boqDesc = worksheet.Cells[row, 4].Value == null ? "" : worksheet.Cells[row, 4].Value.ToString();
+        //                        double boqQty = worksheet.Cells[row, 6].Value == null ? 0 : (double)worksheet.Cells[row, 6].Value;
+
+        //                        if (byBoq == 1)
+        //                        {
+        //                            if (((boqRef != "") && (boqDesc != "") && (boqQty != 0)))
+        //                            {
+        //                                Price = (worksheet.Cells[row, 7].Value == null) ? 0 : (double)worksheet.Cells[row, 7].Value;
+        //                                if (discount == 0)
+        //                                    discount = 0;  /* (worksheet.Cells[row, 7].Value == null) ? 0 : (double)worksheet.Cells[row, 7].Value;*/
+        //                                resComment = worksheet.Cells[row, 9].Value == null ? "" : worksheet.Cells[row, 9].Value.ToString();
+        //                                resQty = boqQty;
+
+        //                                byte missPrice = 0;
+        //                                if (Price <= 0 && boqRef != "")
+        //                                {
+        //                                    missPrice = 1;
+        //                                }
+
+        //                                if ((boqRef != "") && (resQty > 0) && (Price >= 0))
+        //                                {
+        //                                    var revdtl = new TblRevisionDetail()
+        //                                    {
+        //                                        RdRevisionId = revId,
+        //                                        RdResourceSeq = "0",
+        //                                        RdBoqItem = boqRef,
+        //                                        RdPrice = Math.Round(Price * (ExchRate > 0 ? ExchRate : 1),3),
+        //                                        RdPriceOrigCurrency = Math.Round(Price, 3),
+        //                                        RdQty = resQty,
+        //                                        RdComment = resComment,                                                
+        //                                        RdMissedPrice = missPrice,
+        //                                        RdDiscount = discount,
+        //                                        RdAddedItem= (byte?)(addedItem == null ? 0 : addedItem)
+        //                                    };
+        //                                    LstRevDetails.Add(revdtl);
+        //                                }
+        //                                oldBoqRef = boqRef;
+        //                            }
+        //                        }
+        //                        else
+        //                        {
+
+        //                            if (((boqRef != "") && (boqDesc != "") && (boqQty != 0)) || ((oldBoqRef != "") && ((worksheet.Cells[row, 6].Value == null ? "" : worksheet.Cells[row, 6].Value.ToString()) != "")))
+        //                            {
+        //                                resQty = worksheet.Cells[row, 10].Value == null ? 0 : (double)worksheet.Cells[row, 10].Value;
+        //                                Price = (worksheet.Cells[row, 11].Value == null) ? 0 : (double)worksheet.Cells[row, 11].Value;
+        //                                if (discount == 0)
+        //                                    discount = (worksheet.Cells[row, 12].Value == null) ? 0 : (double)worksheet.Cells[row, 12].Value;
+        //                                resComment = worksheet.Cells[row, 15].Value == null ? "" : worksheet.Cells[row, 12].Value.ToString();
+
+        //                                string resSeq = "0";
+        //                                string boqItem = boqRef == "" ? oldBoqRef : boqRef;
+
+        //                                resCode = worksheet.Cells[row, 7].Value == null ? "" : worksheet.Cells[row, 7].Value.ToString();
+
+        //                                //var result = _context.TblBoqVds.SingleOrDefault(b => b.BoqItem == boqItem && b.BoqPackage == resCode);
+        //                                var result = (from b in _context.TblBoqVds
+        //                                             join o in _context.TblOriginalBoqVds on b.BoqItem equals o.ItemO
+        //                                             where b.BoqItem == boqItem && b.BoqPackage == resCode
+        //                                             select b).SingleOrDefault();
+
+        //                                if (result != null)
+        //                                    resSeq = result.BoqResSeq;
+
+        //                                byte missPrice = 0;
+        //                                //Insert missing prices
+        //                                if (Price <= 0 && resSeq != "0")
+        //                                {
+        //                                    //var missPrice = new TblMissingPrice()
+        //                                    //{
+        //                                    //    RevisionId = revId,
+        //                                    //    BoqResourceSeq = resSeq
+        //                                    //};
+        //                                    //LstMissingPrice.Add(missPrice);
+        //                                    missPrice = 1;
+        //                                }
+
+        //                                if ((resCode != "") && (resQty > 0) && (Price >= 0))
+        //                                {
+        //                                    var revdtl = new TblRevisionDetail()
+        //                                    {
+        //                                        RdRevisionId = revId,
+        //                                        RdResourceSeq = resSeq,
+        //                                        RdBoqItem = boqRef,
+        //                                        RdPrice = Math.Round( Price * (ExchRate > 0 ? ExchRate : 1),3),
+        //                                        RdQty = resQty,
+        //                                        RdComment = resComment,
+        //                                        RdPriceOrigCurrency = Math.Round(Price,3),
+        //                                        RdMissedPrice = missPrice,
+        //                                        RdDiscount=discount,
+        //                                        RdAddedItem = (byte?)(addedItem == null ? 0 : addedItem)
+        //                                    };
+        //                                    LstRevDetails.Add(revdtl);
+        //                                }
+        //                                oldBoqRef = boqRef != "" ? boqRef : oldBoqRef;
+        //                            }
+        //                        }
+        //                    }
+        //                    catch (Exception ex)
+        //                    {
+        //                        Console.WriteLine(ex.Message);
+        //                    }
+        //                }
+        //            }
+
+        //            //if (LstMissingPrice.Count()>0 )
+        //            //{ 
+        //            //    _context.AddRange(LstMissingPrice);
+        //            //    ret = false;
+        //            //}
+        //            //else
+        //            //{ 
+        //            _context.AddRange(LstRevDetails);
+        //            ret = true;
+        //            //}
+
+        //            _context.SaveChanges();
+        //        }
+
+        //        catch (Exception ex)
+        //        {
+        //            Console.WriteLine(ex.Message);
+        //        }
+        //    }
+
+        //    return ret;
+        //}
+
+        public void UpdateTotalPrice(int revId, string CostConn)
+        {
+            AccDbContext _context = new AccDbContext(CostConn);
+
+            var result = _context.TblSupplierPackageRevisions.SingleOrDefault(b => b.PrRevNo == 0 && b.PrRevId == revId);
             if (result != null)
             {
-                var TotalPrice = (from b in _dbContext.TblRevisionDetails
+                var TotalPrice = (from b in _context.TblRevisionDetails
                                   where b.RdRevisionId == revId
                                   select b).Sum(e => (e.RdPrice * e.RdQty));
 
                 result.PrTotPrice = (decimal)TotalPrice;
-                _dbContext.SaveChanges();
+                _context.SaveChanges();
             }
         }
 
 
-        public int GetMaxRevisionNumber(int PackageSupplierId)
+        public int GetMaxRevisionNumber(int PackageSupplierId,string CostConn)
         {
-            var query = _dbContext.TblSupplierPackageRevisions.Where(x => x.PrPackSuppId == PackageSupplierId);
+            AccDbContext _context = new AccDbContext(CostConn);
+
+            var query = _context.TblSupplierPackageRevisions.Where(x => x.PrPackSuppId == PackageSupplierId);
             var MaxRevisionNumber = query.Any() ? query.Max(x => x.PrRevNo) : -1;
             return (int)MaxRevisionNumber;
         }
 
         public bool AssignSupplierPackage(int packId, List<SupplierPercent> SupPercentList, string CostConn)
         {
-            AccDbContext _dbContext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             foreach (var sup in SupPercentList)
             {
-                var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                       join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                       join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                var revisionDetails = (from a in _context.TblSupplierPackages
+                                       join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                       join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                        where (a.SpPackageId == packId && a.SpSupplierId == sup.supID && b.PrRevNo == 0)
 
                                        select new AssignRevisionDetails
@@ -766,7 +2373,7 @@ namespace AccApi.Repository.Managers
                 {
                     foreach (var revDtl in revisionDetails)
                     {
-                        UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                        UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                     }
                 }
             }
@@ -775,7 +2382,7 @@ namespace AccApi.Repository.Managers
 
         public bool AssignSupplierRessource(int packId, List<SupplierResrouces> supplierResList, bool isPercent, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             List<AssignRevisionDetails> revisionDetails = new List<AssignRevisionDetails>();
 
@@ -785,9 +2392,9 @@ namespace AccApi.Repository.Managers
                 {
                     foreach (var supPerc in sup.supplierPercents)
                     {
-                         revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                               join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                               join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                         revisionDetails = (from a in _context.TblSupplierPackages
+                                               join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                               join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                                where (a.SpPackageId == packId && a.SpSupplierId == supPerc.supID && b.PrRevNo == 0 && c.RdResourceSeq == sup.resourceID)
 
                                                select new AssignRevisionDetails
@@ -806,7 +2413,7 @@ namespace AccApi.Repository.Managers
                         {
                             foreach (var revDtl in revisionDetails)
                             {
-                                UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                                UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                             }
                         }
                     }
@@ -815,9 +2422,9 @@ namespace AccApi.Repository.Managers
                 {
                     foreach (var supQty in sup.supplierQtys)
                     {
-                        revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                           join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                           join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                        revisionDetails = (from a in _context.TblSupplierPackages
+                                           join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                           join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                            where (a.SpPackageId == packId && a.SpSupplierId == supQty.supID && b.PrRevNo == 0 && c.RdResourceSeq == sup.resourceID)
 
                                            select new AssignRevisionDetails
@@ -836,7 +2443,7 @@ namespace AccApi.Repository.Managers
                         {
                             foreach (var revDtl in revisionDetails)
                             {
-                                UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                                UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                             }
                         }
                     }
@@ -847,7 +2454,7 @@ namespace AccApi.Repository.Managers
 
         public bool AssignSupplierListRessourceList(int packId, AssignSuppliertRes item, bool isPercent, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             List<AssignRevisionDetails> revisionDetails = new List<AssignRevisionDetails>();
 
@@ -855,9 +2462,9 @@ namespace AccApi.Repository.Managers
             {
                 foreach (var sup in item.supplierPercentList)
                 {
-                    revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                       join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                       join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                    revisionDetails = (from a in _context.TblSupplierPackages
+                                       join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                       join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                        where (a.SpPackageId == packId && a.SpSupplierId == sup.supID && b.PrRevNo == 0)
 
                                        select new AssignRevisionDetails
@@ -876,7 +2483,7 @@ namespace AccApi.Repository.Managers
 
                     foreach (var revDtl in filtered)
                     {
-                        UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                        UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                     }
                 }
             }
@@ -884,9 +2491,9 @@ namespace AccApi.Repository.Managers
             {
                 foreach (var sup in item.supplierQtyList)
                 {
-                    revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                       join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                       join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                    revisionDetails = (from a in _context.TblSupplierPackages
+                                       join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                       join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                        where (a.SpPackageId == packId && a.SpSupplierId == sup.supID && b.PrRevNo == 0)
 
                                        select new AssignRevisionDetails
@@ -905,7 +2512,7 @@ namespace AccApi.Repository.Managers
 
                     foreach (var revDtl in filtered)
                     {
-                        UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                        UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                     }
                 }
             }
@@ -915,7 +2522,7 @@ namespace AccApi.Repository.Managers
 
         public bool AssignSupplierListBoqList(int packId, AssignSuppliertBoq item, bool isPercent, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             List<AssignRevisionDetails> revisionDetails = new List<AssignRevisionDetails>();
 
@@ -923,9 +2530,9 @@ namespace AccApi.Repository.Managers
             {
                 foreach (var sup in item.supplierPercentList)
                 {
-                    revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                           join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                           join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                    revisionDetails = (from a in _context.TblSupplierPackages
+                                           join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                           join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                            where (a.SpPackageId == packId && a.SpSupplierId == sup.supID && b.PrRevNo == 0)
 
                                            select new AssignRevisionDetails
@@ -947,7 +2554,7 @@ namespace AccApi.Repository.Managers
 
                     foreach (var revDtl in filtered)
                     {
-                        UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                        UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                     }
                 }
             }
@@ -955,9 +2562,9 @@ namespace AccApi.Repository.Managers
             {
                 foreach (var sup in item.supplierQtyList)
                 {
-                    revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                           join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                           join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                    revisionDetails = (from a in _context.TblSupplierPackages
+                                           join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                           join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                            where (a.SpPackageId == packId && a.SpSupplierId == sup.supID && b.PrRevNo == 0)
 
                                            select new AssignRevisionDetails
@@ -976,7 +2583,7 @@ namespace AccApi.Repository.Managers
 
                     foreach (var revDtl in filtered)
                     {
-                        UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                        UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                     }
                 }
             }
@@ -986,7 +2593,7 @@ namespace AccApi.Repository.Managers
 
         public bool AssignSupplierGroup(int packId, bool byBoq, List<SupplierGroups> SupplierGroupList, bool isPercent, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             if (!byBoq)
             {
@@ -996,10 +2603,11 @@ namespace AccApi.Repository.Managers
                     {
                         foreach (var supPerc in sup.supplierPercents)
                         {
-                            var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                                   join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                                   join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                   join boq in _dbContext.TblBoqVds on c.RdResourceSeq equals boq.BoqResSeq
+                            var revisionDetails = (from a in _context.TblSupplierPackages
+                                                   join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                                   join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                   join boq in _context.TblBoqVds on c.RdResourceSeq equals boq.BoqResSeq
+                                                   join o in _context.TblOriginalBoqVds on boq.BoqItem equals o.ItemO
                                                    where (a.SpPackageId == packId && boq.BoqScope == packId && a.SpSupplierId == supPerc.supID && b.PrRevNo == 0 && boq.GroupId == sup.GroupId)
 
                                                    select new AssignRevisionDetails
@@ -1018,7 +2626,7 @@ namespace AccApi.Repository.Managers
                             {
                                 foreach (var revDtl in revisionDetails)
                                 {
-                                    UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                                    UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                                 }
                             }
                         }
@@ -1027,10 +2635,11 @@ namespace AccApi.Repository.Managers
                     {
                         foreach (var supPerc in sup.supplierQtys)
                         {
-                            var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                                   join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                                   join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                   join boq in _dbContext.TblBoqVds on c.RdResourceSeq equals boq.BoqResSeq
+                            var revisionDetails = (from a in _context.TblSupplierPackages
+                                                   join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                                   join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                   join boq in _context.TblBoqVds on c.RdResourceSeq equals boq.BoqResSeq
+                                                   join o in _context.TblOriginalBoqVds on boq.BoqItem equals o.ItemO
                                                    where (a.SpPackageId == packId && boq.BoqScope == packId && a.SpSupplierId == supPerc.supID && b.PrRevNo == 0 && boq.GroupId == sup.GroupId)
 
                                                    select new AssignRevisionDetails
@@ -1049,7 +2658,7 @@ namespace AccApi.Repository.Managers
                             {
                                 foreach (var revDtl in revisionDetails)
                                 {
-                                    UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                                    UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                                 }
                             }
                         }
@@ -1065,10 +2674,10 @@ namespace AccApi.Repository.Managers
                     {
                         foreach (var supPerc in sup.supplierPercents)
                         {
-                            var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                                   join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                                   join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                   join boq in _dbContext.TblOriginalBoqVds on c.RdBoqItem equals boq.ItemO
+                            var revisionDetails = (from a in _context.TblSupplierPackages
+                                                   join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                                   join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                   join boq in _context.TblOriginalBoqVds on c.RdBoqItem equals boq.ItemO
                                                    where (a.SpPackageId == packId && boq.Scope == packId && a.SpSupplierId == supPerc.supID && b.PrRevNo == 0 && boq.GroupId == sup.GroupId)
 
                                                    select new AssignRevisionDetails
@@ -1087,7 +2696,7 @@ namespace AccApi.Repository.Managers
                             {
                                 foreach (var revDtl in revisionDetails)
                                 {
-                                    UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                                    UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                                 }
                             }
                         }
@@ -1096,10 +2705,10 @@ namespace AccApi.Repository.Managers
                 {
                     foreach (var supPerc in sup.supplierQtys)
                         {
-                            var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                                   join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                                   join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                   join boq in _dbContext.TblOriginalBoqVds on c.RdBoqItem equals boq.ItemO
+                            var revisionDetails = (from a in _context.TblSupplierPackages
+                                                   join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                                   join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                   join boq in _context.TblOriginalBoqVds on c.RdBoqItem equals boq.ItemO
                                                    where (a.SpPackageId == packId && boq.Scope == packId && a.SpSupplierId == supPerc.supID && b.PrRevNo == 0 && boq.GroupId == sup.GroupId)
 
                                                    select new AssignRevisionDetails
@@ -1118,7 +2727,7 @@ namespace AccApi.Repository.Managers
                             {
                                 foreach (var revDtl in revisionDetails)
                                 {
-                                    UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                                    UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                                 }
                             }
                         }
@@ -1131,7 +2740,7 @@ namespace AccApi.Repository.Managers
 
         public bool AssignSupplierListGroupList(int packId, bool byBoq, AssignSupplierGroup item, bool isPercent, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             if (byBoq)
             {
@@ -1139,10 +2748,10 @@ namespace AccApi.Repository.Managers
                 {
                     foreach (var sup in item.supplierPercentList)
                     {
-                        var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                               join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                               join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                               join boq in _dbContext.TblOriginalBoqVds on c.RdBoqItem equals boq.ItemO
+                        var revisionDetails = (from a in _context.TblSupplierPackages
+                                               join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                               join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                               join boq in _context.TblOriginalBoqVds on c.RdBoqItem equals boq.ItemO
                                                where (a.SpPackageId == packId && boq.Scope == packId && a.SpSupplierId == sup.supID && b.PrRevNo == 0)
 
                                                select new AssignRevisionDetails
@@ -1162,7 +2771,7 @@ namespace AccApi.Repository.Managers
 
                         foreach (var revDtl in filtered)
                         {
-                            UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                            UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                         }
 
                     }
@@ -1171,10 +2780,10 @@ namespace AccApi.Repository.Managers
                 {
                     foreach (var sup in item.supplierQtyList)
                     {
-                        var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                               join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                               join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                               join boq in _dbContext.TblOriginalBoqVds on c.RdBoqItem equals boq.ItemO
+                        var revisionDetails = (from a in _context.TblSupplierPackages
+                                               join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                               join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                               join boq in _context.TblOriginalBoqVds on c.RdBoqItem equals boq.ItemO
                                                where (a.SpPackageId == packId && boq.Scope == packId && a.SpSupplierId == sup.supID && b.PrRevNo == 0)
 
                                                select new AssignRevisionDetails
@@ -1194,7 +2803,7 @@ namespace AccApi.Repository.Managers
 
                         foreach (var revDtl in filtered)
                         {
-                            UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                            UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                         }
 
                     }
@@ -1206,10 +2815,11 @@ namespace AccApi.Repository.Managers
                 {
                     foreach (var sup in item.supplierPercentList)
                     {
-                        var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                               join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                               join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                               join boq in _dbContext.TblBoqVds on c.RdResourceSeq equals boq.BoqResSeq
+                        var revisionDetails = (from a in _context.TblSupplierPackages
+                                               join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                               join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                               join boq in _context.TblBoqVds on c.RdResourceSeq equals boq.BoqResSeq
+                                               join o in _context.TblOriginalBoqVds on boq.BoqItem equals o.ItemO
                                                where (a.SpPackageId == packId && a.SpSupplierId == sup.supID && b.PrRevNo == 0)
 
                                                select new AssignRevisionDetails
@@ -1229,7 +2839,7 @@ namespace AccApi.Repository.Managers
 
                         foreach (var revDtl in filtered)
                         {
-                            UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                            UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                         }
                     }
                 }
@@ -1237,10 +2847,11 @@ namespace AccApi.Repository.Managers
                 {
                     foreach (var sup in item.supplierQtyList)
                     {
-                        var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                               join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                               join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                               join boq in _dbContext.TblBoqVds on c.RdResourceSeq equals boq.BoqResSeq
+                        var revisionDetails = (from a in _context.TblSupplierPackages
+                                               join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                               join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                               join boq in _context.TblBoqVds on c.RdResourceSeq equals boq.BoqResSeq
+                                               join o in _context.TblOriginalBoqVds on boq.BoqItem equals o.ItemO
                                                where (a.SpPackageId == packId && a.SpSupplierId == sup.supID && b.PrRevNo == 0)
 
                                                select new AssignRevisionDetails
@@ -1260,7 +2871,7 @@ namespace AccApi.Repository.Managers
 
                         foreach (var revDtl in filtered)
                         {
-                            UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                            UpdateRevDtlAssignedQty(revDtl.revisionId, revDtl.resourceID, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                         }
                     }
                 }
@@ -1271,7 +2882,7 @@ namespace AccApi.Repository.Managers
 
         public bool AssignSupplierBOQ(int packId, List<SupplierBOQ> SupplierBOQList, bool isPercent, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             foreach (var sup in SupplierBOQList)
             {
@@ -1279,9 +2890,9 @@ namespace AccApi.Repository.Managers
                 {
                     foreach (var supPerc in sup.supplierPercents)
                     {
-                        var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                               join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                               join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                        var revisionDetails = (from a in _context.TblSupplierPackages
+                                               join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                               join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                                where (a.SpPackageId == packId && a.SpSupplierId == supPerc.supID && b.PrRevNo == 0 &&
                                                ((sup.IsNewItem == false && c.RdBoqItem == sup.BoqItemID) || (sup.IsNewItem == true && sup.BoqItemID == Convert.ToString(c.NewItemId))))                                     
                                                select new AssignRevisionDetails
@@ -1300,7 +2911,7 @@ namespace AccApi.Repository.Managers
                         {
                             foreach (var revDtl in revisionDetails)
                             {
-                                UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                                UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                             }
                         }
                     }
@@ -1311,9 +2922,9 @@ namespace AccApi.Repository.Managers
                     {
                         //int itm = int.Parse( sup.BoqItemID);
 
-                        var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                               join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                               join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                        var revisionDetails = (from a in _context.TblSupplierPackages
+                                               join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                               join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                                where (a.SpPackageId == packId && a.SpSupplierId == supPerc.supID && b.PrRevNo == 0 &&
                                                ((sup.IsNewItem == false && c.RdBoqItem == sup.BoqItemID) || (sup.IsNewItem == true && int.Parse(sup.BoqItemID) == c.NewItemId)))
 
@@ -1333,7 +2944,7 @@ namespace AccApi.Repository.Managers
                         {
                             foreach (var revDtl in revisionDetails)
                             {
-                                UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice);
+                                UpdateRevDtlAssignedQtyBOQ(revDtl.revisionId, revDtl.boqItem, (double)revDtl.assignpercent, (double)revDtl.assignQty, (double)revDtl.assignPrice,CostConn);
                             }
                         }
                     }
@@ -1342,37 +2953,43 @@ namespace AccApi.Repository.Managers
             return true;
         }
 
-        public void UpdateRevDtlAssignedQty(int revisionId, string resourceID, double assignpercent, double assignQty, double assignPrice)
+        public void UpdateRevDtlAssignedQty(int revisionId, string resourceID, double assignpercent, double assignQty, double assignPrice,string CostConn)
         {
-            var result = _dbContext.TblRevisionDetails.SingleOrDefault(b => b.RdRevisionId == revisionId && b.RdResourceSeq == resourceID);
+            AccDbContext _context = new AccDbContext(CostConn);
+
+            var result = _context.TblRevisionDetails.SingleOrDefault(b => b.RdRevisionId == revisionId && b.RdResourceSeq == resourceID);
             if (result != null)
             {
                 result.RdAssignedPerc = assignpercent;
                 result.RdAssignedQty = assignQty;
                 result.RdAssignedPrice = assignPrice;
-                _dbContext.SaveChanges();
+                _context.SaveChanges();
             }
         }
 
-        public void UpdateRevDtlAssignedQtyBOQ(int revisionId, string boqItem, double assignpercent, double assignQty, double assignPrice)
+        public void UpdateRevDtlAssignedQtyBOQ(int revisionId, string boqItem, double assignpercent, double assignQty, double assignPrice, string CostConn)
         {
-            var result = _dbContext.TblRevisionDetails.SingleOrDefault(b => b.RdRevisionId == revisionId && b.RdBoqItem == boqItem);
+            AccDbContext _context = new AccDbContext(CostConn);
+
+            var result = _context.TblRevisionDetails.SingleOrDefault(b => b.RdRevisionId == revisionId && b.RdBoqItem == boqItem);
             if (result != null)
             {
                 result.RdAssignedPerc = assignpercent;
                 result.RdAssignedQty = assignQty;
                 result.RdAssignedPrice = assignPrice;
-                _dbContext.SaveChanges();
+                _context.SaveChanges();
             }
         }
 
-        public bool UpdateRevisionDetailsPriceByBoq(List<RevisionDetailsList> revisionDetailsList)
+        public bool UpdateRevisionDetailsPriceByBoq(List<RevisionDetailsList> revisionDetailsList, string CostConn)
         {
+            AccDbContext _context = new AccDbContext(CostConn);
+
             var curList = (from b in _mdbContext.TblCurrencies
                            select b).ToList();
 
             var usedCur = from cur in curList
-                          join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency   
+                          join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency   
                           join c in revisionDetailsList on b.PrRevId equals c.RdRevisionId                        
                           group cur by cur.CurCode into g
                           select new LiveExchange
@@ -1382,26 +2999,28 @@ namespace AccApi.Repository.Managers
 
             foreach (var item in revisionDetailsList)
             {
-                var result = _dbContext.TblRevisionDetails.SingleOrDefault(b => b.RdRevisionId == item.RdRevisionId && b.RdBoqItem == item.RdBoqItem);
+                var result = _context.TblRevisionDetails.SingleOrDefault(b => b.RdRevisionId == item.RdRevisionId && b.RdBoqItem == item.RdBoqItem);
                 if (result != null)
                 {
-                    result.RdPrice = item.RdPrice * GetExchange(usedCur.FirstOrDefault().fromCurrency);
+                    result.RdPrice = item.RdPrice * GetExchange(usedCur.FirstOrDefault().fromCurrency, CostConn);
                     result.RdPriceOrigCurrency = item.RdPrice;
                     result.RdDiscount = item.RdDiscount;
                     result.RdMissedPriceReason = item.RdMissedPriceReason;
                 }
             }
-            _dbContext.SaveChanges();
+            _context.SaveChanges();
             return true;
         }
 
-        public bool UpdateRevisionDetailsPrice(List<RevisionDetailsList> revisionDetailsList)
+        public bool UpdateRevisionDetailsPrice(List<RevisionDetailsList> revisionDetailsList,string CostConn)
         {
+            AccDbContext _context = new AccDbContext(CostConn);
+
             var curList = (from b in _mdbContext.TblCurrencies
                            select b).ToList();
 
             var usedCur = from cur in curList
-                          join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                          join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
                           join c in revisionDetailsList on b.PrRevId equals c.RdRevisionId
                           group cur by cur.CurCode into g
                           select new LiveExchange
@@ -1411,22 +3030,22 @@ namespace AccApi.Repository.Managers
 
             foreach (var item in revisionDetailsList)
             {
-                var result = _dbContext.TblRevisionDetails.SingleOrDefault(b => b.RdRevisionId == item.RdRevisionId && b.RdResourceSeq == item.RdResourceSeq);
+                var result = _context.TblRevisionDetails.SingleOrDefault(b => b.RdRevisionId == item.RdRevisionId && b.RdResourceSeq == item.RdResourceSeq);
                 if (result != null)
                 {
-                    result.RdPrice = item.RdPrice * GetExchange(usedCur.FirstOrDefault().fromCurrency);
+                    result.RdPrice = item.RdPrice * GetExchange(usedCur.FirstOrDefault().fromCurrency, CostConn);
                     result.RdPriceOrigCurrency = item.RdPrice;
                     result.RdDiscount = item.RdDiscount;
                     result.RdMissedPriceReason=item.RdMissedPriceReason;
                 }
             }
-            _dbContext.SaveChanges();
+            _context.SaveChanges();
             return true;
         }
 
         public bool SendCompToManagement(TopManagementTemplateModel topManagementTemplate, List<IFormFile> attachments,  string UserName, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             string send = "";
 
@@ -1441,7 +3060,7 @@ namespace AccApi.Repository.Managers
                 var package = _mdbContext.TblPackages.Where(x => x.PkgeId == packId).FirstOrDefault();
                 string PackageName = package.PkgeName;
 
-                var p = _dbContext.TblParameters.FirstOrDefault();
+                var p = _context.TblParameters.FirstOrDefault();
                 //var proj = _pdbContext.Tblprojects.Where(x => x.Seq == p.TsProjId).FirstOrDefault();
                 //string ProjectName = proj.PrjName;
                 string ProjectName = p.Project;
@@ -1473,7 +3092,7 @@ namespace AccApi.Repository.Managers
                 //BCC
                 List<string> mylistBCC = new List<string>();
                 //mylistBCC = null;
-                //User user = new LogonRepository(mdbcontext, _pdbContext, _dbContext, configuration).GetUser(UserName);
+                //User user = new LogonRepository(mdbcontext, _pdbContext, _context, configuration).GetUser(UserName);
                 User user = _logonRepository.GetUser(UserName);
 
                 if (user.UsrEmail != "")
@@ -1542,34 +3161,22 @@ namespace AccApi.Repository.Managers
 
         public List<C> GetComparisonSheet(int packageId, SearchInput input,int supId, string CostConn, string C)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             //IEnumerable<BoqRessourcesList> condQuery
-            var condQueryItm = (from bb in _dbContext.TblSupplierPackageRevisions
-                                join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                join c in _dbContext.TblRevisionDetails on bb.PrRevId equals c.RdRevisionId
-                                //join b in _dbContext.TblBoqVds on c.RdResourceSeq equals b.BoqResSeq
-                                //join o in _dbContext.TblOriginalBoqVds on b.BoqItem equals o.ItemO
+            var condQueryItm = (from bb in _context.TblSupplierPackageRevisions
+                                join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                join c in _context.TblRevisionDetails on bb.PrRevId equals c.RdRevisionId
                                 where a.SpPackageId == packageId && (c.IsNew == false || c.IsNew == null)
                                 && (c.IsAlternative == false || c.IsAlternative == null) && bb.PrRevNo == 0
                                 select new BoqRessourcesList
                                 {
-                                    //RowNumber = o.RowNumber,
-                                    //SectionO = Convert.ToString(o.SectionO),
-                                    //ItemO = Convert.ToString(o.ItemO),
-                                    //DescriptionO = Convert.ToString(o.DescriptionO),
-                                    //UnitO = Convert.ToString(o.UnitO),
-                                    //QtyO = (double)o.QtyO,
-                                    //UnitRateO = (double)o.UnitRate,
-                                    //ScopeO = o.Scope,
                                     BoqSeq = 0,
                                     BoqCtg = Convert.ToString(c.BoqCtg),
                                     BoqUnitMesure = Convert.ToString(c.BoqUnitMesure),
                                     BoqQty = (double)c.RdQty, //b.BoqQty,  //Final Qty
                                     BoqScopeQty = (double)c.RdQty,//Quotation Qty
                                     BoqUprice = (double)c.RdBudUnitPrice,
-                                    //BoqDiv = Convert.ToString(b.BoqDiv),
-                                    //BoqPackage = Convert.ToString(b.BoqPackage),
                                     BoqScope = packageId,
                                     ResSeq = Convert.ToString(c.RdResourceSeq),
                                     ResDescription = Convert.ToString(c.ResourceDescription),
@@ -1580,19 +3187,7 @@ namespace AccApi.Repository.Managers
                                     ParentItemO = Convert.ToString(c.ParentItemO),
                                     ParentResourceId = c.ParentResourceId,
                                     IsExcluded = (bool)c.IsExcluded,
-                                    SupplierId = (int)a.SpSupplierId
-                                    
-                                    //L2 = Convert.ToString(o.L2),
-                                    //L3 = Convert.ToString(o.L3),
-                                    //L4 = Convert.ToString(o.L4),
-                                    //L5 = Convert.ToString(o.L5),
-                                    //L6 = Convert.ToString(o.L6),
-                                    //C1 = Convert.ToString(o.C1),
-                                    //C2 = Convert.ToString(o.C2),
-                                    //C3 = Convert.ToString(o.C3),
-                                    //C4 = Convert.ToString(o.C4),
-                                    //C5 = Convert.ToString(o.C5),
-                                    //C6 = Convert.ToString(o.C6)
+                                    SupplierId = (int)a.SpSupplierId                                   
                                 });
 
 
@@ -1606,11 +3201,11 @@ namespace AccApi.Repository.Managers
             if (input.RESType.Length > 0) condQueryItm = condQueryItm.Where(w => input.RESType.Contains(w.BoqCtg));
             if (!string.IsNullOrEmpty(input.RESDesc)) condQueryItm = condQueryItm.Where(w => w.ResDescription.ToLower().Contains(input.RESDesc.ToLower()));
 
-            var condQueryNew = (from bb in _dbContext.TblSupplierPackageRevisions
-                                join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                join c in _dbContext.TblRevisionDetails on bb.PrRevId equals c.RdRevisionId
-                                join item in _dbContext.NewItems on c.NewItemId equals item.Id
-                                join newr in _dbContext.NewItemResources on c.NewItemResourceId equals newr.Id
+            var condQueryNew = (from bb in _context.TblSupplierPackageRevisions
+                                join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                join c in _context.TblRevisionDetails on bb.PrRevId equals c.RdRevisionId
+                                join item in _context.NewItems on c.NewItemId equals item.Id
+                                join newr in _context.NewItemResources on c.NewItemResourceId equals newr.Id
                                 where a.SpPackageId == packageId && bb.PrRevNo == 0
                                 select new BoqRessourcesList
                                 {
@@ -1641,33 +3236,14 @@ namespace AccApi.Repository.Managers
                                     ParentResourceId = c.ParentResourceId,
                                     IsExcluded = (bool)c.IsExcluded,
                                     SupplierId = (int)a.SpSupplierId
-                                    //L2 = Convert.ToString(item.L2),
-                                    //L3 = Convert.ToString(item.L3),
-                                    //L4 = Convert.ToString(item.L4),
-                                    //L5 = Convert.ToString(item.L5),
-                                    //L6 = Convert.ToString(item.L6),
-                                    //C1 = Convert.ToString(item.C1),
-                                    //C2 = Convert.ToString(item.C2),
-                                    //C3 = Convert.ToString(item.C3),
-                                    //C4 = Convert.ToString(item.C4),
-                                    //C5 = Convert.ToString(item.C5),
-                                    //C6 = Convert.ToString(item.C6)
                                 }).ToList();
 
-            var condQueryAlt = (from bb in _dbContext.TblSupplierPackageRevisions
-                                join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                join c in _dbContext.TblRevisionDetails on bb.PrRevId equals c.RdRevisionId
-                                //join o in _dbContext.TblOriginalBoqVds on c.RdBoqItem equals o.ItemO
+            var condQueryAlt = (from bb in _context.TblSupplierPackageRevisions
+                                join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                join c in _context.TblRevisionDetails on bb.PrRevId equals c.RdRevisionId
                                 where (a.SpPackageId == packageId && bb.PrRevNo == 0 && c.IsAlternative == true)
                                 select new BoqRessourcesList
                                 {
-                                    //RowNumber = o.RowNumber,
-                                    //SectionO = Convert.ToString(o.SectionO),
-                                    //ItemO = Convert.ToString(o.ItemO),
-                                    //DescriptionO = Convert.ToString(o.DescriptionO),
-                                    //UnitO = Convert.ToString(o.UnitO),
-                                    //QtyO = (double)o.QtyO,
-                                    //UnitRateO = (double)o.UnitRate,
                                     ScopeO = packageId,
                                     BoqSeq = 0,
                                     BoqCtg = Convert.ToString(""),
@@ -1688,17 +3264,6 @@ namespace AccApi.Repository.Managers
                                     ParentResourceId = c.ParentResourceId,
                                     IsExcluded = (bool)c.IsExcluded,
                                     SupplierId = (int)a.SpSupplierId
-                                    //L2 = Convert.ToString(o.L2),
-                                    //L3 = Convert.ToString(o.L3),
-                                    //L4 = Convert.ToString(o.L4),
-                                    //L5 = Convert.ToString(o.L5),
-                                    //L6 = Convert.ToString(o.L6),
-                                    //C1 = Convert.ToString(o.C1),
-                                    //C2 = Convert.ToString(o.C2),
-                                    //C3 = Convert.ToString(o.C3),
-                                    //C4 = Convert.ToString(o.C4),
-                                    //C5 = Convert.ToString(o.C5),
-                                    //C6 = Convert.ToString(o.C6)
                                 }).ToList();
 
 
@@ -1709,30 +3274,12 @@ namespace AccApi.Repository.Managers
             foreach (var itm in condQueryAlt)
                 condQuery.Add(itm);
 
-            //condQuery = condQuery
-            //    .GroupBy(x => new { x.ResDescription, x.BoqUnitMesure,x.BoqUprice, x.IsNewItem,x.BoqQty })
-            //    //.Select(p => p.FirstOrDefault())
-            //    .Select(p => new BoqRessourcesList
-            //    {
-            //        ResDescription = p.First().ResDescription,
-            //        BoqUnitMesure = p.First().BoqUnitMesure,
-            //        BoqUprice = p.First().BoqUprice,
-            //        BoqQty = p.First().BoqQty,
-            //        BoqBillQty = p.First().BoqBillQty,
-            //        BoqScopeQty = p.First().BoqScopeQty,
-            //        BoqTotalPrice = p.First().BoqQty * p.First().BoqUprice,
-            //        IsNewItem = p.First().IsNewItem,
-            //        IsAlternative = p.Min(x => x.IsAlternative),
-            //        IsExcluded = p.First().IsExcluded
-            //    }).OrderBy(a => a.ResDescription).ToList();
-
-
             var curList = (from b in _mdbContext.TblCurrencies
                            select b).ToList();
 
             var usedCur = from cur in curList
-                          join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                          join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                          join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                          join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
                           where (a.SpPackageId == packageId && b.PrRevNo == 0)
                           group cur by cur.CurCode into g
                           select new LiveExchange
@@ -1744,10 +3291,8 @@ namespace AccApi.Repository.Managers
                                select new LiveExchange
                                {
                                    fromCurrency = cur.fromCurrency,
-                                   ExchRateNow = GetExchange(cur.fromCurrency)
+                                   ExchRateNow = GetExchange(cur.fromCurrency, CostConn)
                                }).ToList();
-
-            //IEnumerable<GroupingPackageSupplierPriceModel> querySupp;
 
             List<GroupingPackageSupplierPriceModel> PackageSupplierPriceRevDetail;
             List<GroupingPackageSupplierPriceModel> PackageSupplierPriceRevDetailAlt;
@@ -1757,9 +3302,9 @@ namespace AccApi.Repository.Managers
                            select b).ToList();
 
             PackageSupplierPriceRevDetail = (from cur in curList
-                             join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                             join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                             join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                             join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                             join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                             join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                              join sup in supList on a.SpSupplierId equals sup.SupCode
                              where (a.SpPackageId == packageId && b.PrRevNo == 0 && (c.IsNew == false || c.IsNew == null)
                              && (c.IsAlternative == false || c.IsAlternative == null) && (supId == 0 || a.SpSupplierId == supId))
@@ -1806,11 +3351,11 @@ namespace AccApi.Repository.Managers
 
             //New Items
             PackageSupplierPriceRevDetailNew = (from cur in curList
-                                                join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                join item in _dbContext.NewItems on c.NewItemId equals item.Id
-                                                join newr in _dbContext.NewItemResources on c.NewItemResourceId equals newr.Id
+                                                join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                                                join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                join item in _context.NewItems on c.NewItemId equals item.Id
+                                                join newr in _context.NewItemResources on c.NewItemResourceId equals newr.Id
                                                 join sup in supList on a.SpSupplierId equals sup.SupCode
                                                 where (a.SpPackageId == packageId && b.PrRevNo == 0 && c.IsNew == true)
                                                 select new GroupingPackageSupplierPriceModel
@@ -1885,9 +3430,9 @@ namespace AccApi.Repository.Managers
 
             //Alternative Items
             PackageSupplierPriceRevDetailAlt = (from cur in curList
-                                                join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                                                join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                                 join sup in supList on a.SpSupplierId equals sup.SupCode
                                                 where (a.SpPackageId == packageId && b.PrRevNo == 0 && c.IsAlternative == true)
                                                 select new GroupingPackageSupplierPriceModel
@@ -1971,28 +3516,10 @@ namespace AccApi.Repository.Managers
             {
                 foreach (var level in levels)
                 {
-                    //level.GroupingResources = condQuery
-                    //    .GroupBy(x => new { x.ResDescription, x.BoqQty, x.BoqUnitMesure, x.IsNewItem })
-                    //    //.Select(p => p.FirstOrDefault())
-                    //    .Select(p => new GroupingResourceModel
-                    //    {
-                    //        ResourceDescription = p.First().ResDescription,
-                    //        Unit=p.First().BoqUnitMesure,
-                    //        UnitPrice=p.First().BoqUprice,
-                    //        Qty = p.Sum(x => x.BoqQty),
-                    //        TotalPrice = p.Sum(x => x.BoqQty * x.BoqUprice),
-                    //        IsSelected = false,                        
-                    //        IsNewItem = p.First().IsNewItem,
-                    //        IsAlternative = p.Min(x => x.IsAlternative),
-                    //        IsExcluded = p.First().IsExcluded                    
-                    //    }).OrderBy(a => a.ResourceDescription).ToList();
-
                     level.GroupingResources = condQuery
                     .GroupBy(x => new {x.ResSeq, x.IsAlternative, x.ResDescription, x.BoqQty, x.BoqUnitMesure, x.IsNewItem, supplier = (x.IsAlternative == true ? x.SupplierId : 0) })
-                    //.Select(p => p.FirstOrDefault()).ToList()
                     .Select(y => new GroupingResourceModel
                     {
-                        //BoqSeq = y.First().BoqSeq,
                         ResourceSeq = y.First().ResSeq,
                         ResourceDescription = y.First().ResDescription,
                         Unit = y.First().BoqUnitMesure,
@@ -2012,93 +3539,94 @@ namespace AccApi.Repository.Managers
 
                     foreach (var res in level.GroupingResources)
                     {
-                        if (supId == 0)
-                    {
-                        byte byBoq;
-                        byBoq = PackageSupplierPriceRevDetail.FirstOrDefault().byBoq;
+                        ApplyMaximumPriceToMissingSuppliers(res.GroupingPackageSuppliersPrices);
 
-                        if (byBoq == 1)
+                        if (supId == 0)
                         {
-                            var minPrice = PackageSupplierPriceRevDetail.Where(p => p.ResourceDescription == res.ResourceDescription && p.UPriceAfterDiscount > 0).Min(p => p.UPriceAfterDiscount);
-                            var IdealItem = PackageSupplierPriceRevDetail.Where(p => p.ResourceDescription == res.ResourceDescription && p.UPriceAfterDiscount == minPrice).FirstOrDefault();
+                            byte byBoq;
+                            byBoq = PackageSupplierPriceRevDetail.FirstOrDefault().byBoq;
+
+                            if (byBoq == 1)
+                            {
+                                var minPrice = PackageSupplierPriceRevDetail.Where(p => p.ResourceDescription == res.ResourceDescription && p.UPriceAfterDiscount > 0).Min(p => p.UPriceAfterDiscount);
+                                var IdealItem = PackageSupplierPriceRevDetail.Where(p => p.ResourceDescription == res.ResourceDescription && p.UPriceAfterDiscount == minPrice).FirstOrDefault();
 
                                 res.GroupingPackageSuppliersPrices.Add(new GroupingPackageSupplierPriceModel
+                                {
+                                    SupplierId = 0,
+                                    SupplierName = "Ideal",
+                                    LastRevisionDate = null,
+                                    AssignedPercentage = IdealItem.AssignedPercentage,
+                                    AssignedQty = IdealItem.Qty,
+                                    MissedPrice = IdealItem.MissedPrice,
+                                    OriginalCurrencyPrice = IdealItem.OriginalCurrencyPrice,
+                                    Qty = IdealItem.Qty,
+                                    UnitPrice = IdealItem.UnitPrice,
+                                    TotalPrice = IdealItem.Qty * IdealItem.OriginalCurrencyPrice * IdealItem.ExchRateNow,
+                                    BoqItemO = IdealItem.BoqItemO,
+                                    OriginalCurrency = IdealItem.OriginalCurrency,
+                                    ExchRate = IdealItem.ExchRate,
+                                    ExchRateNow = IdealItem.ExchRateNow,
+                                    byBoq = byBoq,
+                                    Discount = IdealItem.Discount,
+                                    UPriceAfterDiscount = (IdealItem.IsExcluded == true) ? 0 : Math.Round((double)(IdealItem.UPriceAfterDiscount), 2),//Math.Round((double)(IdealItem.OriginalCurrencyPrice - (IdealItem.OriginalCurrencyPrice * ((IdealItem.Discount == null) ? 0 : IdealItem.Discount) / 100)), 2)
+                                    IsAlternative = IdealItem.IsAlternative,
+                                    IsNewItem = IdealItem.IsNewItem,
+                                    NewItemId = IdealItem.NewItemId,
+                                    NewItemResourceId = IdealItem.NewItemResourceId,
+                                    ParentItemO = IdealItem.ParentItemO,
+                                    ParentResourceId = IdealItem.ParentResourceId
+                                });
+                            }
+                            else
                             {
-                                SupplierId = 0,
-                                SupplierName = "Ideal",
-                                LastRevisionDate = null,
-                                AssignedPercentage = IdealItem.AssignedPercentage,
-                                AssignedQty = IdealItem.Qty,
-                                MissedPrice = IdealItem.MissedPrice,
-                                OriginalCurrencyPrice = IdealItem.OriginalCurrencyPrice,
-                                Qty = IdealItem.Qty,
-                                UnitPrice = IdealItem.UnitPrice,
-                                TotalPrice = IdealItem.Qty * IdealItem.OriginalCurrencyPrice * IdealItem.ExchRateNow,
-                                BoqItemO = IdealItem.BoqItemO,
-                                OriginalCurrency = IdealItem.OriginalCurrency,
-                                ExchRate = IdealItem.ExchRate,
-                                ExchRateNow = IdealItem.ExchRateNow,
-                                byBoq = byBoq,
-                                Discount = IdealItem.Discount,
-                                UPriceAfterDiscount = (IdealItem.IsExcluded == true) ? 0 : Math.Round((double)(IdealItem.UPriceAfterDiscount), 2),//Math.Round((double)(IdealItem.OriginalCurrencyPrice - (IdealItem.OriginalCurrencyPrice * ((IdealItem.Discount == null) ? 0 : IdealItem.Discount) / 100)), 2)
-                                IsAlternative = IdealItem.IsAlternative,
-                                IsNewItem = IdealItem.IsNewItem,
-                                NewItemId = IdealItem.NewItemId,
-                                NewItemResourceId = IdealItem.NewItemResourceId,
-                                ParentItemO = IdealItem.ParentItemO,
-                                ParentResourceId = IdealItem.ParentResourceId
-                            });
-                        }
-                        else
-                        {
-                            //foreach (var res in item.GroupingResources)
-                            //{
                                 double minPrice = 0;
                                 //if (res.IsAlternative == true)
                                 //    minPrice = (double)res.GroupingPackageSuppliersPrices.Where(p => p.BoqResourceId == res.ResourceSeq && p.UPriceAfterDiscount > 0 && p.IsAlternative == res.IsAlternative).Min(p => p.UPriceAfterDiscount);
                                 //else
-                                    if (PackageSupplierPriceRevDetail.Where(p => p.UPriceAfterDiscount > 0).FirstOrDefault() == null)
-                                        minPrice = 0;
-                                    else
-                                        minPrice = (double)PackageSupplierPriceRevDetail.Where(p => p.ResourceDescription == res.ResourceDescription && p.UPriceAfterDiscount > 0 && p.IsAlternative == res.IsAlternative && p.IsNewItem==res.IsNewItem).Min(p => p.UPriceAfterDiscount);
+                                if (PackageSupplierPriceRevDetail.Where(p => p.UPriceAfterDiscount > 0).FirstOrDefault() == null)
+                                    minPrice = 0;
+                                else
+                                    minPrice = (double)PackageSupplierPriceRevDetail.Where(p => p.ResourceDescription == res.ResourceDescription && p.UPriceAfterDiscount > 0 && p.IsAlternative == res.IsAlternative && p.IsNewItem == res.IsNewItem).Min(p => p.UPriceAfterDiscount);
                                 //AH16062025 minPrice = (double)PackageSupplierPriceRevDetail.Where(p => p.BoqResourceId == res.ResourceSeq && p.UPriceAfterDiscount > 0 && p.IsAlternative == res.IsAlternative).Min(p => p.UPriceAfterDiscount);
 
                                 var IdealItem = PackageSupplierPriceRevDetail.Where(p => p.ResourceDescription == res.ResourceDescription && p.UPriceAfterDiscount == minPrice && p.IsAlternative == res.IsAlternative && p.IsNewItem == res.IsNewItem).FirstOrDefault();
                                 //AH16062025 var IdealItem = PackageSupplierPriceRevDetail.Where(p => p.BoqResourceId == res.ResourceSeq && p.UPriceAfterDiscount == minPrice && p.IsAlternative == res.IsAlternative).FirstOrDefault();
 
-                                    if (IdealItem != null && minPrice != null)
-                                        res.GroupingPackageSuppliersPrices.Add(new GroupingPackageSupplierPriceModel
-                                        {
-                                            SupplierId = 0,
-                                            SupplierName = "Ideal",
-                                            LastRevisionDate = null,
-                                            AssignedPercentage = IdealItem.AssignedPercentage,
-                                            AssignedQty = IdealItem.Qty,
-                                            MissedPrice = IdealItem.MissedPrice,
-                                            OriginalCurrencyPrice = IdealItem.OriginalCurrencyPrice,
-                                            Qty = IdealItem.Qty,
-                                            UnitPrice = IdealItem.UnitPrice,
-                                            TotalPrice = IdealItem.Qty * IdealItem.UPriceAfterDiscount * IdealItem.ExchRateNow,
-                                            BoqItemO = IdealItem.BoqItemO,
-                                            OriginalCurrency = IdealItem.OriginalCurrency,
-                                            ExchRate = IdealItem.ExchRate,
-                                            ExchRateNow = IdealItem.ExchRateNow,
-                                            BoqResourceId = IdealItem.BoqResourceId,
-                                            byBoq = byBoq,
-                                            Discount = IdealItem.Discount,
-                                            UPriceAfterDiscount = (IdealItem.IsExcluded == true) ? 0 : Math.Round((double)(IdealItem.UPriceAfterDiscount), 2),//Math.Round((double)(IdealItem.OriginalCurrencyPrice - (IdealItem.OriginalCurrencyPrice * ((IdealItem.Discount == null) ? 0 : IdealItem.Discount) / 100)), 2)
-                                            IsAlternative = IdealItem.IsAlternative,
-                                            IsNewItem = IdealItem.IsNewItem,
-                                            NewItemId = IdealItem.NewItemId,
-                                            NewItemResourceId = IdealItem.NewItemResourceId,
-                                            ParentItemO = IdealItem.ParentItemO,
-                                            ParentResourceId = IdealItem.ParentResourceId
-                                        });
-                            //}
+                                if (IdealItem != null && minPrice != null)
+                                    res.GroupingPackageSuppliersPrices.Add(new GroupingPackageSupplierPriceModel
+                                    {
+                                        SupplierId = 0,
+                                        SupplierName = "Ideal",
+                                        LastRevisionDate = null,
+                                        AssignedPercentage = IdealItem.AssignedPercentage,
+                                        AssignedQty = IdealItem.Qty,
+                                        MissedPrice = IdealItem.MissedPrice,
+                                        OriginalCurrencyPrice = IdealItem.OriginalCurrencyPrice,
+                                        Qty = IdealItem.Qty,
+                                        UnitPrice = IdealItem.UnitPrice,
+                                        TotalPrice = IdealItem.Qty * IdealItem.UPriceAfterDiscount * IdealItem.ExchRateNow,
+                                        BoqItemO = IdealItem.BoqItemO,
+                                        OriginalCurrency = IdealItem.OriginalCurrency,
+                                        ExchRate = IdealItem.ExchRate,
+                                        ExchRateNow = IdealItem.ExchRateNow,
+                                        BoqResourceId = IdealItem.BoqResourceId,
+                                        byBoq = byBoq,
+                                        Discount = IdealItem.Discount,
+                                        UPriceAfterDiscount = (IdealItem.IsExcluded == true) ? 0 : Math.Round((double)(IdealItem.UPriceAfterDiscount), 2),//Math.Round((double)(IdealItem.OriginalCurrencyPrice - (IdealItem.OriginalCurrencyPrice * ((IdealItem.Discount == null) ? 0 : IdealItem.Discount) / 100)), 2)
+                                        IsAlternative = IdealItem.IsAlternative,
+                                        IsNewItem = IdealItem.IsNewItem,
+                                        NewItemId = IdealItem.NewItemId,
+                                        NewItemResourceId = IdealItem.NewItemResourceId,
+                                        ParentItemO = IdealItem.ParentItemO,
+                                        ParentResourceId = IdealItem.ParentResourceId
+                                    });
+                                //}
+                            }
                         }
+
                     }
 
-                }
                 }
             }
 
@@ -2117,15 +3645,15 @@ namespace AccApi.Repository.Managers
         public List<C> GetComparisonSheetByBoq(int packageId, SearchInput input,int supId, string CostConn, string C)
         {
             //C = "1";
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             //IEnumerable<BoqRessourcesList> condQuery
-            var condQueryItm = (from bb in _dbContext.TblSupplierPackageRevisions
-                             join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                             join c in _dbContext.TblRevisionDetails on bb.PrRevId equals c.RdRevisionId
-                             join o in _dbContext.TblOriginalBoqVds on c.RdBoqItem equals o.ItemO
-                             join b in _dbContext.TblBoqVds on o.ItemO equals b.BoqItem
-                             join r in _dbContext.TblResources on b.BoqResSeq equals r.ResSeq
+            var condQueryItm = (from bb in _context.TblSupplierPackageRevisions
+                             join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                             join c in _context.TblRevisionDetails on bb.PrRevId equals c.RdRevisionId
+                             join o in _context.TblOriginalBoqVds on c.RdBoqItem equals o.ItemO
+                             join b in _context.TblBoqVds on o.ItemO equals b.BoqItem
+                             join r in _context.TblResources on b.BoqResSeq equals r.ResSeq
                              where a.SpPackageId == packageId && b.BoqScope == a.SpPackageId && bb.PrRevNo == 0 && (c.IsNew == false || c.IsNew == null)
                              && (c.IsAlternative == false || c.IsAlternative == null) && (supId == 0 || a.SpSupplierId == supId)
                                 select new BoqRessourcesList
@@ -2257,10 +3785,10 @@ namespace AccApi.Repository.Managers
                             }).ToList();
 
             //New Items
-            var condQueryNew = (from bb in _dbContext.TblSupplierPackageRevisions
-                                join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                join r in _dbContext.TblRevisionDetails on bb.PrRevId equals r.RdRevisionId
-                                join item in _dbContext.NewItems on r.NewItemId equals item.Id
+            var condQueryNew = (from bb in _context.TblSupplierPackageRevisions
+                                join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                join r in _context.TblRevisionDetails on bb.PrRevId equals r.RdRevisionId
+                                join item in _context.NewItems on r.NewItemId equals item.Id
                                 where a.SpPackageId == packageId && bb.PrRevNo == 0 && (r.ItemCopiedFromRevision == 0 || r.ItemCopiedFromRevision == null)
                                 && (supId == 0 || a.SpSupplierId == supId)
                                 select new BoqRessourcesList
@@ -2301,10 +3829,10 @@ namespace AccApi.Repository.Managers
                                 }).ToList();
 
             //Alternative Items
-            var condQueryAlt = (from bb in _dbContext.TblSupplierPackageRevisions
-                                join a in _dbContext.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
-                                join r in _dbContext.TblRevisionDetails on bb.PrRevId equals r.RdRevisionId
-                                join o in _dbContext.TblOriginalBoqVds on r.ParentItemO equals o.ItemO
+            var condQueryAlt = (from bb in _context.TblSupplierPackageRevisions
+                                join a in _context.TblSupplierPackages on bb.PrPackSuppId equals a.SpPackSuppId
+                                join r in _context.TblRevisionDetails on bb.PrRevId equals r.RdRevisionId
+                                join o in _context.TblOriginalBoqVds on r.ParentItemO equals o.ItemO
                                 where (a.SpPackageId == packageId && r.IsAlternative == true && bb.PrRevNo == 0 && (r.ItemCopiedFromRevision == 0 || r.ItemCopiedFromRevision == null))
                                 && (supId == 0 || a.SpSupplierId == supId)
                                 select new BoqRessourcesList
@@ -2377,8 +3905,8 @@ namespace AccApi.Repository.Managers
                             select b).ToList();
 
             var usedCur = from cur in curList
-                        join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                        join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                        join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                        join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
                         where (a.SpPackageId == packageId && b.PrRevNo == 0)
                         group cur by cur.CurCode into g
                         select new LiveExchange
@@ -2390,7 +3918,7 @@ namespace AccApi.Repository.Managers
                              select new LiveExchange
                              {                              
                                  fromCurrency = cur.fromCurrency,
-                                 ExchRateNow = GetExchange(cur.fromCurrency)
+                                 ExchRateNow = GetExchange(cur.fromCurrency, CostConn)
                              }).ToList();
 
             List<GroupingPackageSupplierPriceModel> PackageSupplierPriceRevDetail;
@@ -2401,9 +3929,9 @@ namespace AccApi.Repository.Managers
                            select b).ToList();
 
                 PackageSupplierPriceRevDetail = (from cur in curList
-                             join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                             join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                             join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                             join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                             join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                             join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                              join sup in supList on a.SpSupplierId equals sup.SupCode
                              where (a.SpPackageId == packageId && b.PrRevNo == 0 && (c.IsNew==false || c.IsNew ==null)
                              && (c.IsAlternative==false || c.IsAlternative ==null) && (supId == 0 || a.SpSupplierId == supId))
@@ -2453,9 +3981,9 @@ namespace AccApi.Repository.Managers
 
                 //New Items
                 PackageSupplierPriceRevDetailNew = (from cur in curList
-                                                    join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == packageId && b.PrRevNo == 0 && c.IsNew == true && (c.ItemCopiedFromRevision == 0 || c.ItemCopiedFromRevision == null) )
                                                     select new GroupingPackageSupplierPriceModel
@@ -2529,7 +4057,7 @@ namespace AccApi.Repository.Managers
                         PackageSupplierPriceRevDetail.Add(packSupRevDt);
 
                     /*Add Items those added by another Supplier */
-                    var ItemRevDtl = _dbContext.TblRevisionDetails.Where(x => x.RdRevisionId == sup.RevisionId && x.RdBoqItem == itm.BoqItemO && x.IsNew==true).FirstOrDefault();
+                    var ItemRevDtl = _context.TblRevisionDetails.Where(x => x.RdRevisionId == sup.RevisionId && x.RdBoqItem == itm.BoqItemO && x.IsNew==true).FirstOrDefault();
                     if (ItemRevDtl == null)
                     {
                         var revdtl = new TblRevisionDetail()
@@ -2558,17 +4086,17 @@ namespace AccApi.Repository.Managers
                             ItemCopiedFromRevision = itm.RevisionId
                         };
 
-                        _dbContext.Add<TblRevisionDetail>(revdtl);
-                        _dbContext.SaveChanges();
+                        _context.Add<TblRevisionDetail>(revdtl);
+                        _context.SaveChanges();
                     }
                 }
                 }
 
                 //Alternative Items
                 PackageSupplierPriceRevDetailAlt = (from cur in curList
-                                             join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                             join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                             join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                             join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                                             join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                             join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                              join sup in supList on a.SpSupplierId equals sup.SupCode
                                              where (a.SpPackageId == packageId && b.PrRevNo == 0 && c.IsAlternative == true && (c.ItemCopiedFromRevision == 0 || c.ItemCopiedFromRevision == null))
                                              select new GroupingPackageSupplierPriceModel
@@ -2642,7 +4170,7 @@ namespace AccApi.Repository.Managers
                         PackageSupplierPriceRevDetail.Add(packSupRevDt);
 
                     /*Add Items those added from another Supplier */
-                    var ItemRevDtl = _dbContext.TblRevisionDetails.Where(x => x.RdRevisionId == sup.RevisionId && x.RdBoqItem == itm.BoqItemO && x.IsAlternative == true).FirstOrDefault();
+                    var ItemRevDtl = _context.TblRevisionDetails.Where(x => x.RdRevisionId == sup.RevisionId && x.RdBoqItem == itm.BoqItemO && x.IsAlternative == true).FirstOrDefault();
                         if (ItemRevDtl==null)
                         {
                             var revdtl = new TblRevisionDetail()
@@ -2671,8 +4199,8 @@ namespace AccApi.Repository.Managers
                                 ItemCopiedFromRevision= itm.RevisionId
                             };
 
-                        _dbContext.Add<TblRevisionDetail>(revdtl);
-                        _dbContext.SaveChanges();
+                        _context.Add<TblRevisionDetail>(revdtl);
+                        _context.SaveChanges();
                         }
                     }
                 }
@@ -2754,6 +4282,8 @@ namespace AccApi.Repository.Managers
                     c.GroupingLevels = levels.Where(x => x.C_Description == c.C_Description).ToList();
                     c.GroupingSupplierC_Prices.Add(new GroupingPackageSupplierPriceModel { SupplierName="Ideal" ,C_Description= c.C_Description, TotalPrice=0 });
 
+                    double totPrice = 0;   // Ideal total of this C (all its levels)
+
                     foreach (var groupingLevel in c.GroupingLevels)
                     {
                         groupingLevel.Items = condQuery
@@ -2789,11 +4319,11 @@ namespace AccApi.Repository.Managers
                             C = (C == "1") ? p.C1 : p.C2
                         }).Where(x => x.LevelName == groupingLevel.LevelName).OrderBy(a => a.ItemO).ToList();
 
-                        double totPrice = 0;
-
                         foreach (var item in groupingLevel.Items)
                         {
                             item.GroupingPackageSuppliersPrices = PackageSupplierPriceRevDetail.Where(x => x.BoqItemO == item.ItemO).OrderBy(x => x.SupplierName).ToList();
+
+                            ApplyMaximumPriceToMissingSuppliers(item.GroupingPackageSuppliersPrices);
 
                             if (supId == 0)
                             {
@@ -2804,24 +4334,29 @@ namespace AccApi.Repository.Managers
 
                                 if (IdealItem != null)
                                 {
+                                    // Excluded item (Excl. ticked) => no amount for the Ideal supplier
+                                    bool idealExcluded = item.IsExcluded == true || IdealItem.IsExcluded == true;
+                                    double idealTotal = idealExcluded ? 0 :
+                                        ((IdealItemQty?.Qty ?? IdealItem.Qty) * IdealItem.UPriceAfterDiscount * IdealItem.ExchRateNow) ?? 0;
+
                                     item.GroupingPackageSuppliersPrices.Add(new GroupingPackageSupplierPriceModel
                                     {
                                         SupplierId = 0,
                                         SupplierName = "Ideal",
                                         LastRevisionDate = null,
                                         AssignedPercentage = IdealItem.AssignedPercentage,
-                                        AssignedQty = (IdealItem.IsExcluded == true) ? 0 : IdealItem.Qty,
+                                        AssignedQty = idealExcluded ? 0 : IdealItem.Qty,
                                         MissedPrice = IdealItem.MissedPrice,
                                         OriginalCurrencyPrice = IdealItem.OriginalCurrencyPrice,
-                                        Qty = (IdealItem.IsExcluded == true) ? 0 : IdealItemQty.Qty,
+                                        Qty = idealExcluded ? 0 : (IdealItemQty?.Qty ?? IdealItem.Qty),
                                         UnitPrice = IdealItem.UnitPrice,
-                                        TotalPrice = IdealItemQty.Qty * IdealItem.UPriceAfterDiscount * IdealItem.ExchRateNow,
+                                        TotalPrice = idealTotal,
                                         BoqItemO = IdealItem.BoqItemO,
                                         OriginalCurrency = IdealItem.OriginalCurrency,
                                         ExchRate = IdealItem.ExchRate,
                                         ExchRateNow = IdealItem.ExchRateNow,
                                         Discount = IdealItem.Discount,
-                                        UPriceAfterDiscount = (IdealItem.IsExcluded == true) ? 0 : Math.Round((double)(IdealItem.UPriceAfterDiscount), 2),//Math.Round((double)(IdealItem.OriginalCurrencyPrice - (IdealItem.OriginalCurrencyPrice * ((IdealItem.Discount == null) ? 0 : IdealItem.Discount) / 100)), 2)
+                                        UPriceAfterDiscount = idealExcluded ? 0 : Math.Round((double)(IdealItem.UPriceAfterDiscount), 2),//Math.Round((double)(IdealItem.OriginalCurrencyPrice - (IdealItem.OriginalCurrencyPrice * ((IdealItem.Discount == null) ? 0 : IdealItem.Discount) / 100)), 2)
                                         IsAlternative = IdealItem.IsAlternative,
                                         IsNewItem = IdealItem.IsNewItem,
                                         NewItemId = IdealItem.NewItemId,
@@ -2831,28 +4366,30 @@ namespace AccApi.Repository.Managers
                                         C_Description= IdealItem.C_Description
                                     });
 
-                                     totPrice +=(double) ( IdealItem.Qty * IdealItem.UPriceAfterDiscount * IdealItem.ExchRateNow) ;
+                                     totPrice += idealTotal;
                                 }
                             }
                         }
 
-                        //totPrice = (double)groupingLevel.Items.Where(x => x.C_Description == IdealItem.C_Description && x.SupplierName == "Ideal").Sum(x => (double?)x.TotalPrice ?? 0);
-                        c.GroupingSupplierC_Prices.Where(x => x.C_Description == c.C_Description && x.SupplierName == "Ideal").FirstOrDefault().TotalPrice = totPrice;
-                    }                                
+                    }
+
+                    c.GroupingSupplierC_Prices.Where(x => x.C_Description == c.C_Description && x.SupplierName == "Ideal").FirstOrDefault().TotalPrice = totPrice;                                
                 }
             }
+
+            RefreshSupplierCTotals(listBudgC);
 
             return listBudgC;
         }
 
         public List<GroupingBoqGroupModel> GetComparisonSheetBoqByGroup(int packageId, SearchInput input, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
-            IEnumerable<BoqRessourcesList> condQuery = (from o in _dbContext.TblOriginalBoqVds
-                                                        join b in _dbContext.TblBoqVds on o.ItemO equals b.BoqItem
-                                                        join r in _dbContext.TblResources on b.BoqResSeq equals r.ResSeq
-                                                        join g in _dbContext.ComparisonPackageGroups on o.GroupId equals g.Id
+            IEnumerable<BoqRessourcesList> condQuery = (from o in _context.TblOriginalBoqVds
+                                                        join b in _context.TblBoqVds on o.ItemO equals b.BoqItem
+                                                        join r in _context.TblResources on b.BoqResSeq equals r.ResSeq
+                                                        join g in _context.ComparisonPackageGroups on o.GroupId equals g.Id
                                                         where o.Scope == packageId
                                                         select new BoqRessourcesList
                                                         {
@@ -2905,8 +4442,8 @@ namespace AccApi.Repository.Managers
                            select b).ToList();
 
             var usedCur = from cur in curList
-                          join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                          join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                          join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                          join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
                           where (a.SpPackageId == packageId && b.PrRevNo == 0)
                           group cur by cur.CurCode into g
                           select new LiveExchange
@@ -2918,18 +4455,18 @@ namespace AccApi.Repository.Managers
                                select new LiveExchange
                                {
                                    fromCurrency = cur.fromCurrency,
-                                   ExchRateNow = GetExchange(cur.fromCurrency)
+                                   ExchRateNow = GetExchange(cur.fromCurrency, CostConn)
                                }).ToList();
             var supList = (from b in _mdbContext.TblSuppliers
                            select b).ToList();
 
             var querySupp = (from cur in curList
-                             join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                             join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                             join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                             join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                             join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                             join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                              join sup in supList on a.SpSupplierId equals sup.SupCode
-                             join boq in _dbContext.TblOriginalBoqVds on c.RdBoqItem equals boq.ItemO
-                             join g in _dbContext.ComparisonPackageGroups on boq.GroupId equals g.Id
+                             join boq in _context.TblOriginalBoqVds on c.RdBoqItem equals boq.ItemO
+                             join g in _context.ComparisonPackageGroups on boq.GroupId equals g.Id
                              where (a.SpPackageId == packageId && boq.Scope == packageId && b.PrRevNo == 0)
                              select new GroupingPackageSupplierPriceModel
                              {
@@ -2972,12 +4509,12 @@ namespace AccApi.Repository.Managers
 
         public List<GroupingBoqGroupModel> GetComparisonSheetResourcesByGroup(int packageId, SearchInput input, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
-            IEnumerable<BoqRessourcesList> condQuery = (from o in _dbContext.TblOriginalBoqVds
-                                                        join b in _dbContext.TblBoqVds on o.ItemO equals b.BoqItem
-                                                        join r in _dbContext.TblResources on b.BoqResSeq equals r.ResSeq
-                                                        join g in _dbContext.ComparisonPackageGroups on b.GroupId equals g.Id
+            IEnumerable<BoqRessourcesList> condQuery = (from o in _context.TblOriginalBoqVds
+                                                        join b in _context.TblBoqVds on o.ItemO equals b.BoqItem
+                                                        join r in _context.TblResources on b.BoqResSeq equals r.ResSeq
+                                                        join g in _context.ComparisonPackageGroups on b.GroupId equals g.Id
                                                         where o.Scope == packageId
                                                         select new BoqRessourcesList
                                                         {
@@ -3029,8 +4566,8 @@ namespace AccApi.Repository.Managers
                            select b).ToList();
 
             var usedCur = from cur in curList
-                          join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                          join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                          join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                          join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
                           where (a.SpPackageId == packageId && b.PrRevNo == 0)
                           group cur by cur.CurCode into g
                           select new LiveExchange
@@ -3042,19 +4579,20 @@ namespace AccApi.Repository.Managers
                                select new LiveExchange
                                {
                                    fromCurrency = cur.fromCurrency,
-                                   ExchRateNow = GetExchange(cur.fromCurrency)
+                                   ExchRateNow = GetExchange(cur.fromCurrency, CostConn)
                                }).ToList();
             var supList = (from b in _mdbContext.TblSuppliers
                            select b).ToList();
 
 
             var querySupp = (from cur in curList
-                             join b in _dbContext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                             join a in _dbContext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                             join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                             join b in _context.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
+                             join a in _context.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                             join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                              join sup in supList on a.SpSupplierId equals sup.SupCode
-                             join boq in _dbContext.TblBoqVds on c.RdResourceSeq equals boq.BoqResSeq
-                             join g in _dbContext.ComparisonPackageGroups on boq.GroupId equals g.Id
+                             join boq in _context.TblBoqVds on c.RdResourceSeq equals boq.BoqResSeq
+                             join o in _context.TblOriginalBoqVds on boq.BoqItem equals o.ItemO
+                             join g in _context.ComparisonPackageGroups on boq.GroupId equals g.Id
                              where (a.SpPackageId == packageId && boq.BoqScope == packageId && b.PrRevNo == 0)
                              select new GroupingPackageSupplierPriceModel
                              {
@@ -3097,7 +4635,7 @@ namespace AccApi.Repository.Managers
         public string GetComparisonSheet_Excel(int packageId, SearchInput input, List<boqPackageList> boqPackageList, List<TmpComparisonConditionsReply> comcondRepLst, List<TmpComparisonConditionsReply> techcondRepLst, string CostConn, bool Pdf)
         {
             
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             //AH16062025
             //List<GroupingLevelModel> levels = GetComparisonSheet(packageId, input, 0, CostConn, "1");
@@ -3107,7 +4645,7 @@ namespace AccApi.Repository.Managers
             var package = _mdbContext.TblPackages.Where(x => x.PkgeId == packageId).FirstOrDefault();
             string PackageName = package.PkgeName;
 
-            var p = _dbContext.TblParameters.FirstOrDefault();
+            var p = _context.TblParameters.FirstOrDefault();
             //var proj = _pdbContext.Tblprojects.Where(x => x.Seq == p.TsProjId).FirstOrDefault();
             //string ProjectName = proj.PrjName;
             string ProjectName = p.Project;
@@ -3121,7 +4659,7 @@ namespace AccApi.Repository.Managers
             {
                 var worksheet = xlPackage.Workbook.Worksheets.Add("BOQ Comparison");
                 worksheet.Columns.AutoFit();
-                worksheet.Protection.IsProtected = true;
+                worksheet.Protection.IsProtected = false; // allow resize / filter / freeze / copy
 
                 int row=0, j, c;
 
@@ -3155,8 +4693,10 @@ namespace AccApi.Repository.Managers
                 worksheet.Cells[6, 5].Style.HorizontalAlignment = OfficeOpenXml.Style.ExcelHorizontalAlignment.Center;
                 worksheet.Column(5).Width = 20;
 
+                row = 9;
                 foreach (var levelC in levels)
                 {
+                    int cStartRow = row;
                     foreach (var g in levelC.GroupingLevels)
                     {
                         if (g.GroupingResources.Count > 0)
@@ -3185,6 +4725,7 @@ namespace AccApi.Repository.Managers
                             }
                         }
 
+                        int dataRow = row;
                         row = 7;
                         worksheet.Cells[row, 1].Value = "No";
                         worksheet.Cells[row, 2].Value = "Description";
@@ -3199,7 +4740,7 @@ namespace AccApi.Repository.Managers
                         worksheet.Cells[row, 1].EntireRow.Style.Font.Bold = true;
                         worksheet.Cells[row, 1].EntireRow.Style.HorizontalAlignment = OfficeOpenXml.Style.ExcelHorizontalAlignment.Center;
 
-                        row = 9;
+                        row = dataRow;
                         j = 0;
                         //foreach (var item in level.Items)
                         //{
@@ -3260,38 +4801,32 @@ namespace AccApi.Repository.Managers
                         }
                         //    row++;
                         //}
+                    }
+
+                    //Total Price of C : label under Description, SUBTOTAL of the rows above
+                    int cEndRow = row - 1;
+                    if (cEndRow >= cStartRow)
+                    {
+                        worksheet.Cells[row, 2].Value = string.IsNullOrWhiteSpace(levelC.C_Description) ? "Total :" : "Total : " + levelC.C_Description;
+                        var cSumCols = new List<int> { 6 };
+                        for (int si = 0; si < suppliers.Count; si++) cSumCols.Add(12 + si * 6);
+                        WriteComparisonTotalRow(worksheet, row, cStartRow, cEndRow, 6 + suppliers.Count * 6, cSumCols, false);
                         row++;
                     }
-                    //row++;
                 }
 
-                //Grand Price of Supplier
-                if (levels.Count > 0)
+                //Grand Total : ACC budget and every supplier
+                //(SUBTOTAL over all data rows; the C "Total" SUBTOTAL rows are ignored automatically)
+                int lastCol = 6 + suppliers.Count * 6;
+                int lastTableRow = row - 1;
+                if (levels.Count > 0 && row > 9)
                 {
-                    //row++;
-                    int colt = 0;
-                    worksheet.Cells[row, 1].EntireRow.Style.Font.Bold = true;
-                    worksheet.Cells[row, 11].Value = "Grand Total :";
-
-                    foreach (var suplier in suppliers)
-                    {
-                        double totPrice = 0;
-
-                        foreach (var levelC in levels)
-                        {
-                            foreach (var g in levelC.GroupingLevels)
-                            {
-                                foreach (var res in g.GroupingResources)
-                                {
-                                    totPrice += res.GroupingPackageSuppliersPrices.Where(x => x.SupplierName == suplier).Sum(x => (double)((x.Qty ?? 0) * (x.UPriceAfterDiscount ?? 0) * (x.ExchRateNow ?? 0)));
-                                }
-                            }                                                    
-                        }
-                        worksheet.Cells[row, 12 + colt].Style.Numberformat.Format = "#,##0.0";
-                        worksheet.Cells[row, 12 + colt].Value = totPrice;
-                        colt = colt + 6;
-                    }
-
+                    worksheet.Cells[row, 2].Value = "Grand Total :";
+                    var gSumCols = new List<int> { 6 };
+                    for (int si = 0; si < suppliers.Count; si++) gSumCols.Add(12 + si * 6);
+                    WriteComparisonTotalRow(worksheet, row, 9, row - 1, lastCol, gSumCols, true);
+                    lastTableRow = row;
+                    row++;
                 }
 
                 //Commercial Conditions
@@ -3337,7 +4872,7 @@ namespace AccApi.Repository.Managers
                             if (supReply != null)
                                 worksheet.Cells[row, colsup].Value = (supReply.CondReply) == null ? "" : supReply.CondReply;
 
-                            colsup = colsup + 3;
+                            colsup = colsup + 6;
                         }
                         row++;
                     }
@@ -3387,12 +4922,14 @@ namespace AccApi.Repository.Managers
                             if (supReply != null)
                                 worksheet.Cells[row, colsup].Value = (supReply.CondReply) == null ? "" : supReply.CondReply;
 
-                            colsup = colsup + 3;
+                            colsup = colsup + 6;
                         }
                         row++;
                     }
                 }
 
+
+                ApplyComparisonSheetFormatting(worksheet, lastCol, lastTableRow, 4, 6, 0, 0, 7, suppliers.Count);
 
                 xlPackage.Save();
                 stream.Position = 0;
@@ -3406,6 +4943,8 @@ namespace AccApi.Repository.Managers
                 //}
                 //string FullPath = path + excelName;
                 excelName = excelName.Replace("/", "-");
+                excelName = excelName.Replace("&", "-");
+
                 if (File.Exists(excelName))
                     File.Delete(excelName);
                 
@@ -3415,8 +4954,11 @@ namespace AccApi.Repository.Managers
                 {
                     string pdfName = $" {ProjectName}-{PackageName}-Comparison-{DateTime.Now.ToString("dd-MM-yyyy")}.pdf";
                     pdfName = pdfName.Replace("/", "-");
+                    pdfName = pdfName.Replace("&", "-");
+
                     if (File.Exists(pdfName))
                         File.Delete(pdfName);
+
                     ExportExcelToPdf(excelName,pdfName);
 
                     return pdfName;
@@ -3431,19 +4973,30 @@ namespace AccApi.Repository.Managers
 
         public string GetComparisonSheetByBoq_Excel(int packageId, SearchInput input, List<boqPackageList> boqPackageList, List<TmpComparisonConditionsReply> comcondRepLst, List<TmpComparisonConditionsReply> techcondRepLst, string CostConn, string C, bool Pdf)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             List<C> levels = GetComparisonSheetByBoq(packageId, input,0, CostConn,C);
 
             var package = _mdbContext.TblPackages.Where(x => x.PkgeId == packageId).FirstOrDefault();
             string PackageName = package.PkgeName;
 
-            var p = _dbContext.TblParameters.FirstOrDefault();
+            var p = _context.TblParameters.FirstOrDefault();
             //var proj = _pdbContext.Tblprojects.Where(x => x.Seq == p.TsProjId).FirstOrDefault();
             //string ProjectName = proj.PrjName;
             string ProjectName = p.Project;
 
             List<string> suppliers = new List<string>(); 
+
+            //BOQ SN (tblOriginalBoq_vd.RefNumber) per BOQ item, shown in column B of the export
+            var boqItemCodes = levels.SelectMany(l => l.GroupingLevels).SelectMany(g => g.Items)
+                .Where(i => !string.IsNullOrEmpty(i.ItemO)).Select(i => i.ItemO).Distinct().ToList();
+            var boqRefNumbers = _context.TblOriginalBoqVds
+                .Where(o => boqItemCodes.Contains(o.ItemO))
+                .Select(o => new { o.ItemO, o.RefNumber })
+                .ToList()
+                .GroupBy(o => o.ItemO)
+                .ToDictionary(gr => gr.Key, gr => gr.Select(o => o.RefNumber).FirstOrDefault(r => !string.IsNullOrEmpty(r)) ?? "");
+            var boqSnByRow = new Dictionary<int, string>();
 
             var stream = new MemoryStream();
             ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
@@ -3452,7 +5005,7 @@ namespace AccApi.Repository.Managers
             {
                 var worksheet = xlPackage.Workbook.Worksheets.Add("BOQ Comparison");
                 worksheet.Columns.AutoFit();
-                worksheet.Protection.IsProtected = true;
+                worksheet.Protection.IsProtected = false; // allow resize / filter / freeze / copy
 
                 int row=0, j, c;
 
@@ -3494,6 +5047,7 @@ namespace AccApi.Repository.Managers
                 row = 9;
                 foreach (var levelC in levels)
                 {
+                    int cStartRow = row;
                     foreach (var g in levelC.GroupingLevels)
                     {
                         if (g.Items.Count > 0)
@@ -3525,7 +5079,7 @@ namespace AccApi.Repository.Managers
                         }
 
                         //row = 7;
-                        worksheet.Cells[7, 1].Value = "No";
+                        worksheet.Cells[7, 1].Value = "BOQ Ref";
                         worksheet.Cells[7, 2].Value = "Description";
                         worksheet.Column(2).Width = 70;
                         worksheet.Columns[2].Style.WrapText = true;
@@ -3551,6 +5105,7 @@ namespace AccApi.Repository.Managers
                                 worksheet.Cells[row, 1].Value = j++;
                                 worksheet.Column(2).Width = 70;
                                 worksheet.Cells[row, 1].Value = (item.ItemO) == null ? "" : item.ItemO;
+                                boqSnByRow[row] = (item.ItemO != null && boqRefNumbers.TryGetValue(item.ItemO, out var boqSn)) ? boqSn : "";
                                 worksheet.Cells[row, 2].Value = (item.DescriptionO) == null ? "" : item.DescriptionO;
                                 worksheet.Cells[row, 2].Style.HorizontalAlignment = OfficeOpenXml.Style.ExcelHorizontalAlignment.Left;
                                 worksheet.Columns[2].Style.WrapText = true;
@@ -3608,42 +5163,32 @@ namespace AccApi.Repository.Managers
                         //row++;
                     }
 
-                    //Total Price of C
-                    int colt = 0;
-                    worksheet.Cells[row, 1].EntireRow.Style.Font.Bold = true;
-                    worksheet.Cells[row, 13].Value = "Total :";
-
-                    foreach (var suplier in suppliers)         
+                    //Total Price of C : label under Description, SUBTOTAL of the rows above
+                    //(budget, quotation and every supplier Total Price column)
+                    int cEndRow = row - 1;
+                    if (cEndRow >= cStartRow)
                     {
-                        var totPrice = (double)levelC.GroupingSupplierC_Prices.Where(x =>  x.SupplierName == suplier).FirstOrDefault().TotalPrice;
-                        worksheet.Cells[row, 14 + colt].Style.Numberformat.Format = "#,##0.0";
-                        worksheet.Cells[row, 14 + colt].Value = totPrice;
-                        colt = colt + 6;
+                        worksheet.Cells[row, 2].Value = string.IsNullOrWhiteSpace(levelC.C_Description) ? "Total :" : "Total : " + levelC.C_Description;
+                        var cSumCols = new List<int> { 6, 8 };
+                        for (int si = 0; si < suppliers.Count; si++) cSumCols.Add(14 + si * 6);
+                        WriteComparisonTotalRow(worksheet, row, cStartRow, cEndRow, 8 + suppliers.Count * 6, cSumCols, false);
+                        row++;
                     }
 
                 }
 
-                //Grand Price of Supplier
-                if (levels.Count>0)
+                //Grand Total : ACC budget, Quotation and every supplier
+                //(SUBTOTAL over all data rows; the C "Total" SUBTOTAL rows are ignored automatically)
+                int lastCol = 8 + suppliers.Count * 6;
+                int lastTableRow = row - 1;
+                if (levels.Count > 0 && row > 9)
                 {
+                    worksheet.Cells[row, 2].Value = "Grand Total :";
+                    var gSumCols = new List<int> { 6, 8 };
+                    for (int si = 0; si < suppliers.Count; si++) gSumCols.Add(14 + si * 6);
+                    WriteComparisonTotalRow(worksheet, row, 9, row - 1, lastCol, gSumCols, true);
+                    lastTableRow = row;
                     row++;
-                    int colt = 0;
-                    worksheet.Cells[row, 1].EntireRow.Style.Font.Bold = true;
-                    worksheet.Cells[row, 13].Value = "Grand Total :";
-
-                    foreach (var suplier in suppliers)
-                    {
-                        double totPrice = 0;
-
-                        foreach (var levelC in levels)
-                        {
-                            totPrice+= (double)levelC.GroupingSupplierC_Prices.Where(x => x.SupplierName == suplier).FirstOrDefault().TotalPrice;
-                        }
-                        worksheet.Cells[row, 14 + colt].Style.Numberformat.Format = "#,##0.0";
-                        worksheet.Cells[row, 14 + colt].Value = totPrice;
-                        colt = colt + 6;
-                    }
-
                 }
 
 
@@ -3690,7 +5235,7 @@ namespace AccApi.Repository.Managers
                             if (supReply != null)
                                 worksheet.Cells[row, colsup].Value = (supReply.CondReply) == null ? "" : supReply.CondReply;
 
-                            colsup=colsup+5;
+                            colsup = colsup + 6;
                         }
                         row++;
                     }
@@ -3739,12 +5284,29 @@ namespace AccApi.Repository.Managers
                             if (supReply != null)
                                 worksheet.Cells[row, colsup].Value = (supReply.CondReply) == null ? "" : supReply.CondReply;
 
-                            colsup = colsup + 5;
+                            colsup = colsup + 6;
                         }
                         row++;
                     }
                 }
 
+
+                //Insert "BOQ SN" as column B (everything from column B onwards shifts one column right;
+                //EPPlus shifts merged cells and the SUBTOTAL formulas with it)
+                worksheet.InsertColumn(2, 1);
+                worksheet.Cells[7, 2].Value = "BOQ SN";
+                for (int r = 8; r <= lastTableRow; r++)
+                {
+                    worksheet.Cells[r, 2].StyleID = worksheet.Cells[r, 1].StyleID;
+                    if (boqSnByRow.TryGetValue(r, out var sn))
+                        worksheet.Cells[r, 2].Value = sn;
+                }
+                worksheet.Column(2).Width = 14;
+                worksheet.Column(2).Style.WrapText = false;
+                worksheet.Column(3).Width = 70;
+                lastCol++;
+
+                ApplyComparisonSheetFormatting(worksheet, lastCol, lastTableRow, 5, 7, 8, 9, 10, suppliers.Count, 4);
 
                 xlPackage.Save();
                 stream.Position = 0;
@@ -3761,7 +5323,8 @@ namespace AccApi.Repository.Managers
                 if (File.Exists(excelName))
                     File.Delete(excelName);
 
-                excelName = excelName.Replace("/", "-");        
+                excelName = excelName.Replace("/", "-");
+                excelName = excelName.Replace("&", "-");
                 xlPackage.SaveAs(excelName);
 
 
@@ -3769,6 +5332,8 @@ namespace AccApi.Repository.Managers
                 {
                     string pdfName = $" {ProjectName}-{PackageName}-Comparison-{DateTime.Now.ToString("dd-MM-yyyy")}.pdf";
                     pdfName = pdfName.Replace("/", "-");
+                    pdfName = pdfName.Replace("&", "-");
+
                     if (File.Exists(pdfName))
                         File.Delete(pdfName);
                     ExportExcelToPdf(excelName, pdfName);
@@ -3782,6 +5347,166 @@ namespace AccApi.Repository.Managers
 
             }
         }
+
+
+        // ── Comparison sheet Excel helpers ──────────────────────────────────────
+
+        private static readonly string[] ComparisonSupplierColors =
+            { "#2E75B6", "#E36C09", "#375623", "#7030A0", "#C00000", "#1F7391", "#833C00", "#215868" };
+
+        /// <summary>
+        /// Writes a Total / Grand Total row: SUBTOTAL(9, ...) formulas for the given columns
+        /// (so totals follow Excel filters and ignore nested SUBTOTAL rows), bold text and a fill colour.
+        /// </summary>
+        private static void WriteComparisonTotalRow(OfficeOpenXml.ExcelWorksheet ws, int row, int fromRow, int toRow, int lastCol, IEnumerable<int> sumCols, bool grand)
+        {
+            foreach (var col in sumCols)
+            {
+                ws.Cells[row, col].Formula = $"SUBTOTAL(9,{ws.Cells[fromRow, col, toRow, col].Address})";
+                ws.Cells[row, col].Style.Numberformat.Format = "#,##0";
+            }
+
+            var rng = ws.Cells[row, 1, row, lastCol];
+            rng.Style.Font.Bold = true;
+            rng.Style.Fill.PatternType = OfficeOpenXml.Style.ExcelFillStyle.Solid;
+            rng.Style.Fill.BackgroundColor.SetColor(System.Drawing.ColorTranslator.FromHtml(grand ? "#FFE699" : "#E2EFDA"));
+            rng.Style.Border.Top.Style = OfficeOpenXml.Style.ExcelBorderStyle.Thin;
+            rng.Style.Border.Bottom.Style = grand ? OfficeOpenXml.Style.ExcelBorderStyle.Double : OfficeOpenXml.Style.ExcelBorderStyle.Thin;
+            ws.Cells[row, 2].Style.HorizontalAlignment = OfficeOpenXml.Style.ExcelHorizontalAlignment.Left;
+            ws.Cells[row, 2].Style.WrapText = true;
+        }
+
+        /// <summary>
+        /// Header colours, frozen panes, auto-filter and formula calculation for the comparison sheets.
+        /// The sheet is left unprotected so users can resize, filter, freeze and copy.
+        /// </summary>
+        private static void ApplyComparisonSheetFormatting(OfficeOpenXml.ExcelWorksheet ws, int lastCol, int lastTableRow,
+            int budgetFrom, int budgetTo, int quotFrom, int quotTo, int supFirstCol, int supCount, int freezeCol = 3)
+        {
+            if (lastCol < 2) lastCol = 2;
+
+            // Row 6 (group headers) + row 7 (column headers)
+            var head = ws.Cells[6, 1, 7, lastCol];
+            head.Style.Font.Bold = true;
+            head.Style.HorizontalAlignment = OfficeOpenXml.Style.ExcelHorizontalAlignment.Center;
+            head.Style.VerticalAlignment = OfficeOpenXml.Style.ExcelVerticalAlignment.Center;
+            head.Style.WrapText = true;
+            head.Style.Fill.PatternType = OfficeOpenXml.Style.ExcelFillStyle.Solid;
+            head.Style.Fill.BackgroundColor.SetColor(System.Drawing.ColorTranslator.FromHtml("#D9E1F2"));
+            head.Style.Border.Top.Style = OfficeOpenXml.Style.ExcelBorderStyle.Thin;
+            head.Style.Border.Bottom.Style = OfficeOpenXml.Style.ExcelBorderStyle.Thin;
+            head.Style.Border.Left.Style = OfficeOpenXml.Style.ExcelBorderStyle.Thin;
+            head.Style.Border.Right.Style = OfficeOpenXml.Style.ExcelBorderStyle.Thin;
+
+            void GroupFill(int from, int to, string color)
+            {
+                if (from <= 0 || to < from) return;
+                var g = ws.Cells[6, from, 6, to];
+                g.Style.Fill.PatternType = OfficeOpenXml.Style.ExcelFillStyle.Solid;
+                g.Style.Fill.BackgroundColor.SetColor(System.Drawing.ColorTranslator.FromHtml(color));
+                g.Style.Font.Color.SetColor(System.Drawing.Color.White);
+            }
+            GroupFill(budgetFrom, budgetTo, "#1F6B3A");
+            GroupFill(quotFrom, quotTo, "#5B4B8A");
+            for (int s = 0; s < supCount; s++)
+                GroupFill(supFirstCol + s * 6, supFirstCol + s * 6 + 5, ComparisonSupplierColors[s % ComparisonSupplierColors.Length]);
+            ws.Row(7).Height = 32;
+
+            // Freeze the header rows and the No / Description columns
+            ws.View.FreezePanes(8, freezeCol);
+
+            // Auto-filter on the column header row
+            if (lastTableRow > 7)
+                ws.Cells[7, 1, lastTableRow, lastCol].AutoFilter = true;
+
+            // Cache formula results so totals show even before Excel recalculates (and for the PDF export)
+            ws.Calculate();
+        }
+
+        private static void ApplyMaximumPriceToMissingSuppliers(
+            List<GroupingPackageSupplierPriceModel> supplierPrices)
+        {
+            if (supplierPrices == null || supplierPrices.Count == 0)
+                return;
+
+            var realSuppliers = supplierPrices
+                .Where(x => x != null &&
+                            x.SupplierId != 0 &&
+                            !string.Equals(x.SupplierName, "Ideal", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            var pricedSuppliers = realSuppliers
+                .Where(x => x.IsExcluded != true &&
+                            (x.UPriceAfterDiscount ?? 0) > 0)
+                .ToList();
+
+            if (pricedSuppliers.Count == 0)
+                return;
+
+            double maximumFinalUnitPrice = pricedSuppliers
+                .Max(x => Convert.ToDouble(x.UPriceAfterDiscount ?? 0));
+
+            // Name of the supplier(s) that gave this maximum price (shown in the grid tooltip)
+            string maximumPriceSupplier = string.Join(", ", pricedSuppliers
+                .Where(x => Convert.ToDouble(x.UPriceAfterDiscount ?? 0) == maximumFinalUnitPrice)
+                .Select(x => x.SupplierName)
+                .Distinct());
+
+            foreach (var supplier in realSuppliers)
+            {
+                if (supplier.IsExcluded == true)
+                    continue;
+
+                double currentFinalUnitPrice =
+                    Convert.ToDouble(supplier.UPriceAfterDiscount ?? 0);
+
+                if (currentFinalUnitPrice > 0)
+                {
+                    supplier.IsCalculatedPrice = false;
+                    supplier.CalculatedFromSupplier = null;
+                    continue;
+                }
+
+                supplier.UPriceAfterDiscount = maximumFinalUnitPrice;
+                supplier.UnitPrice = maximumFinalUnitPrice;
+                supplier.TotalPrice =
+                    Convert.ToDouble(supplier.Qty ?? 0) *
+                    maximumFinalUnitPrice *
+                    Convert.ToDouble(supplier.ExchRateNow ?? 1);
+                supplier.IsCalculatedPrice = true;
+                supplier.CalculatedFromSupplier = maximumPriceSupplier;
+            }
+        }
+
+        private static void RefreshSupplierCTotals(List<C> comparison)
+        {
+            if (comparison == null)
+                return;
+
+            foreach (var cItem in comparison)
+            {
+                if (cItem?.GroupingSupplierC_Prices == null)
+                    continue;
+
+                var supplierRows = (cItem.GroupingLevels ?? new List<GroupingLevelModel>())
+                    .SelectMany(level => level.Items ?? new List<GroupingBoqModel>())
+                    .SelectMany(item => item.GroupingPackageSuppliersPrices ??
+                                        new List<GroupingPackageSupplierPriceModel>())
+                    .Where(price => price.SupplierId != 0 &&
+                                    !string.Equals(price.SupplierName, "Ideal", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                foreach (var supplierTotal in cItem.GroupingSupplierC_Prices
+                             .Where(x => !string.Equals(x.SupplierName, "Ideal", StringComparison.OrdinalIgnoreCase)))
+                {
+                    supplierTotal.TotalPrice = supplierRows
+                        .Where(x => x.SupplierName == supplierTotal.SupplierName)
+                        .Sum(x => x.TotalPrice ?? 0);
+                }
+            }
+        }
+
+
 
         public string ExportExcelToPdf(string excelName, string pdfName)
         {
@@ -3852,14 +5577,14 @@ namespace AccApi.Repository.Managers
 
         public string GetComparisonSheetResourcesByGroup_Excel(int packageId, SearchInput input, List<TmpComparisonConditionsReply> comcondRepLst, List<TmpComparisonConditionsReply> techcondRepLst, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             List<GroupingBoqGroupModel> items = GetComparisonSheetBoqByGroup(packageId, input, CostConn);
 
             var package = _mdbContext.TblPackages.Where(x => x.PkgeId == packageId).FirstOrDefault();
             string PackageName = package.PkgeName;
 
-            var p = _dbContext.TblParameters.FirstOrDefault();
+            var p = _context.TblParameters.FirstOrDefault();
             //var proj = _pdbContext.Tblprojects.Where(x => x.Seq == p.TsProjId).FirstOrDefault();
             //string ProjectName = proj.PrjName;
             string ProjectName = p.Project;
@@ -4069,6 +5794,8 @@ namespace AccApi.Repository.Managers
                     File.Delete(excelName);
 
                 excelName = excelName.Replace("/", "-");
+                excelName = excelName.Replace("&", "-");
+
                 xlPackage.SaveAs(excelName);
 
                 return excelName;
@@ -4077,14 +5804,14 @@ namespace AccApi.Repository.Managers
   
         public string GetComparisonSheetBoqByGroup_Excel(int packageId, SearchInput input, List<boqPackageList> boqPackageList, List<TmpComparisonConditionsReply> comcondRepLst, List<TmpComparisonConditionsReply> techcondRepLst, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             List<GroupingBoqGroupModel> items = GetComparisonSheetBoqByGroup(packageId, input, CostConn);
 
             var package = _mdbContext.TblPackages.Where(x => x.PkgeId == packageId).FirstOrDefault();
             string PackageName = package.PkgeName;
 
-            var p = _dbContext.TblParameters.FirstOrDefault();
+            var p = _context.TblParameters.FirstOrDefault();
             //var proj = _pdbContext.Tblprojects.Where(x => x.Seq == p.TsProjId).FirstOrDefault();
             //string ProjectName = proj.PrjName;
             string ProjectName = p.Project;
@@ -4295,32 +6022,38 @@ namespace AccApi.Repository.Managers
                     File.Delete(excelName);
 
                 excelName = excelName.Replace("/", "-");
+                excelName = excelName.Replace("&", "-");
+
                 xlPackage.SaveAs(excelName);
 
                 return excelName;
             }
         }
-        public byte checkByBoq(int packageId)
+
+        public byte checkByBoq(int packageId,string CostConn)
         {
-            var packageSupp = _dbContext.TblSupplierPackages.Where(x => x.SpPackageId == packageId).FirstOrDefault();
+            AccDbContext _context = new AccDbContext(CostConn);
+
+            var packageSupp = _context.TblSupplierPackages.Where(x => x.SpPackageId == packageId).FirstOrDefault();
             return (byte)((packageSupp.SpByBoq == null) ? 0 : packageSupp.SpByBoq);            
         }
+
         public List<string> GenerateSuppliersContracts_Excel(int packageId, SearchInput input, List<TmpComparisonConditionsReply> comcondRepLst, List<TmpComparisonConditionsReply> techcondRepLst, string CostConn, string C)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             List<GroupingBoqModel> items;
             List<string> excelList = new List<string>();
 
-            byte byBoq = checkByBoq(packageId);
+            byte byBoq = checkByBoq(packageId, CostConn);
 
             var supList = (from b in _mdbContext.TblSuppliers
                            select b).ToList();
 
             var querySupp = (from sup in supList
-                             join a in _dbContext.TblSupplierPackages on sup.SupCode equals  a.SpSupplierId
-                             join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                             join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                             join a in _context.TblSupplierPackages on sup.SupCode equals  a.SpSupplierId
+                             join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                             join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                              where (a.SpPackageId == packageId && b.PrRevNo == 0 && c.RdPriceOrigCurrency > 0)
                              group sup by sup.SupCode into s
                              select new GroupingPackageSupplierPriceModel
@@ -4341,14 +6074,14 @@ namespace AccApi.Repository.Managers
 
         public string GenerateSupplierContract_BOQ_Excel(int packageId,int supId, SearchInput input, List<TmpComparisonConditionsReply> comcondRepLst, List<TmpComparisonConditionsReply> techcondRepLst, string CostConn, string C)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             List<C> levels = GetComparisonSheetByBoq(packageId, input, supId,  CostConn,C);
 
             var package = _mdbContext.TblPackages.Where(x => x.PkgeId == packageId).FirstOrDefault();
             string PackageName = package.PkgeName;
 
-            var p = _dbContext.TblParameters.FirstOrDefault();
+            var p = _context.TblParameters.FirstOrDefault();
             //var proj = _pdbContext.Tblprojects.Where(x => x.Seq == p.TsProjId).FirstOrDefault();
             //string ProjectName = proj.PrjName;
             string ProjectName = p.Project;
@@ -4665,6 +6398,8 @@ namespace AccApi.Repository.Managers
                     File.Delete(excelName);
 
                 excelName = excelName.Replace("/", "-");
+                excelName = excelName.Replace("&", "-");
+
                 xlPackage.SaveAs(excelName);
 
                 return excelName;
@@ -4673,14 +6408,14 @@ namespace AccApi.Repository.Managers
 
         public string GenerateSupplierContract_Excel(int packageId, int supId, SearchInput input, List<TmpComparisonConditionsReply> comcondRepLst, List<TmpComparisonConditionsReply> techcondRepLst, string CostConn, string C)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
             List<C> levels = GetComparisonSheet(packageId, input, supId, CostConn,C);
 
             var package = _mdbContext.TblPackages.Where(x => x.PkgeId == packageId).FirstOrDefault();
             string PackageName = package.PkgeName;
 
-            var p = _dbContext.TblParameters.FirstOrDefault();
+            var p = _context.TblParameters.FirstOrDefault();
             //var proj = _pdbContext.Tblprojects.Where(x => x.Seq == p.TsProjId).FirstOrDefault();
             //string ProjectName = proj.PrjName;
             string ProjectName = p.Project;
@@ -4976,19 +6711,23 @@ namespace AccApi.Repository.Managers
                     File.Delete(excelName);
 
                 excelName = excelName.Replace("/", "-");
+                excelName = excelName.Replace("&", "-");
+
                 xlPackage.SaveAs(excelName);
 
                 return excelName;
             }
         }
 
-        private double GetExchange(string foreignCurrency)
+        private double GetExchange(string foreignCurrency, string CostConn)
         {
+            AccDbContext _context = new AccDbContext(CostConn);
+
             var curList = (from b in _mdbContext.TblCurrencies
                            select b).ToList();
 
             var result = from a in curList 
-                         join b in _dbContext.TblParameters
+                         join b in _context.TblParameters
                          on a.CurId equals b.EstimatedCur
                          select new ProjectCurrency
                          {
@@ -5005,10 +6744,10 @@ namespace AccApi.Repository.Managers
 
         public List<AcceptComment> GetRevisionAcceptance(int revId, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
-            var acceptanceComments = _dbContext.AcceptanceComments.Where(x=>x.Enabled == true).ToList();
-            var revAcceptanceComments = _dbContext.RevisionAcceptanceComments.Where(x => x.RevisionId == revId).ToList();
+            var acceptanceComments = _context.AcceptanceComments.Where(x=>x.Enabled == true).ToList();
+            var revAcceptanceComments = _context.RevisionAcceptanceComments.Where(x => x.RevisionId == revId).ToList();
             //var result = (from  a in _dbContext.AcceptanceComments
             //join b in _dbContext.RevisionAcceptanceComments on a.Id equals b.AcceptanceCommentId into gr
             //from subpet in gr.DefaultIfEmpty()
@@ -5033,38 +6772,41 @@ namespace AccApi.Repository.Managers
 
         public bool ExcludBoq(int packId, string Item, bool isNewItem,bool exclud, string CostConn) {
 
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
-            var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                   join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                   join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                   where (a.SpPackageId == packId && b.PrRevNo == 0 && ((isNewItem==true && c.NewItemId == int.Parse(Item)) || (isNewItem == false && c.RdBoqItem==Item)))
-                                   select new AssignRevisionDetails
-                                   {
-                                       resourceID = c.RdResourceSeq,
-                                       boqItem=c.RdBoqItem,
-                                       revisionId = c.RdRevisionId
-                                   }).ToList();
+            // New items are identified by NewItemId (the grid shows it as the BOQ ref);
+            // parse it up-front so a normal BOQ code like "15Q00949193" never reaches int.Parse.
+            int newItemId = 0;
+            if (isNewItem && !int.TryParse(Item, out newItemId))
+                return false;
 
-            foreach (var rev in revisionDetails)
-            {
-                var result = _dbContext.TblRevisionDetails.SingleOrDefault(b => b.RdRevisionId == rev.revisionId && b.RdBoqItem == rev.boqItem);
-                if (result != null)
-                {
-                    result.IsExcluded = exclud;
-                }
-            }
-            _dbContext.SaveChanges();
+            // A BOQ item has one tblRevisionDetails row per resource (key = revision + resource + item),
+            // so every matching row of the current revisions (PrRevNo == 0) must be flagged.
+            // (The previous SingleOrDefault(revision, item) threw for items with several resources.)
+            var rows = (from a in _context.TblSupplierPackages
+                        join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                        join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                        where a.SpPackageId == packId && b.PrRevNo == 0
+                        select c);
+
+            rows = isNewItem
+                ? rows.Where(c => c.NewItemId == newItemId)
+                : rows.Where(c => c.RdBoqItem == Item);
+
+            foreach (var row in rows.ToList())
+                row.IsExcluded = exclud;
+
+            _context.SaveChanges();
             return true;
         }
 
         public bool ExcludRessource(int packId, string boqResSeq, bool isNewItem, bool isAlternative, bool exclud, string CostConn)
         {
-            AccDbContext _dbcontext = new AccDbContext(CostConn);
+            AccDbContext _context = new AccDbContext(CostConn);
 
-            var revisionDetails = (from a in _dbContext.TblSupplierPackages
-                                   join b in _dbContext.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                   join c in _dbContext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+            var revisionDetails = (from a in _context.TblSupplierPackages
+                                   join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                                   join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
                                    where (a.SpPackageId == packId && b.PrRevNo == 0 && 
                                    ((isNewItem == true && c.NewItemResourceId.ToString() == boqResSeq && c.IsNew == isNewItem) || (isAlternative == true && c.ParentResourceId.ToString() == boqResSeq && c.IsAlternative == isAlternative)
                                    || (isNewItem == false && isAlternative==false && c.RdResourceSeq == boqResSeq) ))
@@ -5084,7 +6826,7 @@ namespace AccApi.Repository.Managers
 
             foreach (var rev in revisionDetails)
             {
-                var result = _dbContext.TblRevisionDetails.SingleOrDefault(c => c.RdRevisionId == rev.RevisionId &&
+                var result = _context.TblRevisionDetails.SingleOrDefault(c => c.RdRevisionId == rev.RevisionId &&
                 ((isNewItem == true && c.NewItemResourceId.ToString() == boqResSeq && c.IsNew == isNewItem) || (isAlternative == true && c.ParentResourceId.ToString() == boqResSeq && c.IsAlternative == isAlternative)
                 || (isNewItem == false && isAlternative == false && c.RdResourceSeq == boqResSeq && c.RdBoqItem == rev.BoqItemO)));
                 
@@ -5093,7 +6835,7 @@ namespace AccApi.Repository.Managers
                     result.IsExcluded = exclud;
                 }
             }
-            _dbContext.SaveChanges();
+            _context.SaveChanges();
             return true;
         }
     }

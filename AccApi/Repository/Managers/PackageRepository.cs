@@ -1,12 +1,17 @@
-﻿using AccApi.Repository.Interfaces;
+﻿using AccApi.Data_Layer;
+using AccApi.Repository.Interfaces;
+using AccApi.Repository.Models;
+using AccApi.Repository.Models.MasterModels;
 using AccApi.Repository.View_Models;
 using AccApi.Repository.View_Models.Common;
 using AccApi.Repository.View_Models.Request;
-using AccApi.Data_Layer;
 using AutoMapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
+using OfficeOpenXml.DataValidation;
+using Syncfusion.XlsIO.Implementation.Security;
+using Syncfusion.XlsIO.Implementation.XmlSerialization;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -15,7 +20,6 @@ using System.Linq;
 using System.Linq.Dynamic.Core;
 using System.Threading.Tasks;
 using File = System.IO.File;
-using AccApi.Repository.Models;
 
 namespace AccApi.Repository.Managers
 {
@@ -55,11 +59,14 @@ namespace AccApi.Repository.Managers
             if (input.boqLevel2.Length > 0) blankInput = false;
             if (input.boqLevel3.Length > 0) blankInput = false;
             if (input.boqLevel4.Length > 0) blankInput = false;
+            if (input.boqLevel5.Length > 0) blankInput = false;
+            if (input.boqLevel6.Length > 0) blankInput = false;
             if (!string.IsNullOrEmpty(input.obTradeDesc)) blankInput = false;
             if (input.isItemsAssigned > 0) blankInput = false;
             if (input.boqResourceSeq.Length > 0) blankInput = false;
             if (input.isRessourcesAssigned > 0) blankInput = false;
             if (!string.IsNullOrEmpty(input.BOQRefNumber)) blankInput = false;
+            if (input.voItems > 0) blankInput = false;
 
             if (blankInput && type != 3 && type != 5 && type != 6)
             {
@@ -87,11 +94,25 @@ namespace AccApi.Repository.Managers
             dtL3.Columns.Add("L3", typeof(string));
             foreach (var val in input.boqLevel3)
                 dtL3.Rows.Add(val == null ? "" : val.ToString());
+            
             //L4_List
             var dtL4 = new DataTable();
             dtL4.Columns.Add("L4", typeof(string));
             foreach (var val in input.boqLevel4)
                 dtL4.Rows.Add(val == null ? "" : val.ToString());
+
+            //L5_List
+            var dtL5 = new DataTable();
+            dtL5.Columns.Add("L5", typeof(string));
+            foreach (var val in input.boqLevel5)
+                dtL5.Rows.Add(val == null ? "" : val.ToString());
+
+            //L6_List
+            var dtL6 = new DataTable();
+            dtL6.Columns.Add("L6", typeof(string));
+            foreach (var val in input.boqLevel6)
+                dtL6.Rows.Add(val == null ? "" : val.ToString());
+
             //Resources_List
             var dtRes = new DataTable();
             dtRes.Columns.Add("Resources", typeof(string));
@@ -138,6 +159,14 @@ namespace AccApi.Repository.Managers
             var p18 = new SqlParameter("@boqStatus", (input.boqStatus == "") ? "" : input.boqStatus);
             var p19 = new SqlParameter("@BOQRefNumber", (input.BOQRefNumber == null) ? "" : input.BOQRefNumber);
 
+            var p20 = new SqlParameter("@L5_List", SqlDbType.Structured);
+            p20.TypeName = "[dbo].[L5_List]"; p20.SqlValue = dtL5;
+
+            var p21 = new SqlParameter("@L6_List", SqlDbType.Structured);
+            p21.TypeName = "[dbo].[L6_List]"; p21.SqlValue = dtL6;
+
+            var p22 = new SqlParameter("@voItems", (input.voItems == null) ? 0 : input.voItems);
+
             //////////////////
             /////methode SP 1
             List<SqlParameter> parameters = new List<SqlParameter>();
@@ -161,6 +190,9 @@ namespace AccApi.Repository.Managers
             parameters.Add(p17);
             parameters.Add(p18);
             parameters.Add(p19);
+            parameters.Add(p20);
+            parameters.Add(p21);
+            parameters.Add(p22);
 
             ExecuteRawSP executeRawSP = new ExecuteRawSP();
             List<BoqRessourcesList> result = new List<BoqRessourcesList>();
@@ -169,7 +201,7 @@ namespace AccApi.Repository.Managers
             switch (type)
             {
                 case 1:
-                    result = await executeRawSP.ExecuteRawStoredProcedure(_mdbcontext, "sp_GetOriginalBoqList @Type,@DB,@BOQDivList,@ResDivList,@L2_List,@L3_List,@L4_List,@BoqResList,@ResTypeList,@BOQItem,@BOQDesc,@SheetDesc,@FromRow,@ToRow,@Package,@ResDesc,@isItemsAssigned,@isRessourcesAssigned,@boqStatus,@BOQRefNumber", parameters,
+                    result = await executeRawSP.ExecuteRawStoredProcedure(_mdbcontext, "sp_GetOriginalBoqList @Type,@DB,@BOQDivList,@ResDivList,@L2_List,@L3_List,@L4_List,@BoqResList,@ResTypeList,@BOQItem,@BOQDesc,@SheetDesc,@FromRow,@ToRow,@Package,@ResDesc,@isItemsAssigned,@isRessourcesAssigned,@boqStatus,@BOQRefNumber,@L5_List,@L6_List,@voItems", parameters,
                         x => new BoqRessourcesList
                         {
                             RowNumber = (int)x["RowNumber"],
@@ -187,19 +219,22 @@ namespace AccApi.Repository.Managers
                             L2 = (string)x["L2"],
                             L3 = (string)x["L3"],
                             L4 = (string)x["L4"],
+                            L5 = (string)x["L5"],
+                            L6 = (string)x["L6"],
                             C1 = (string)x["C1"],
                             C2 = (string)x["C2"],
                             C3 = (string)x["C3"],
                             C4 = (string)x["C4"],
-                            BoqRefNumber=(string)x["RefNumber"],
-                            ObTradeDesc=(string)x["ObTradeDesc"],
+                            BoqRefNumber = (string)x["RefNumber"],
+                            ObTradeDesc = (string)x["ObTradeDesc"],
+                            isVO = (bool)x["isVO"]
                         });
                     break;
 
                 case 2:
                 case 3:
                 case 4:
-                    result = await executeRawSP.ExecuteRawStoredProcedure(_mdbcontext, "sp_GetOriginalBoqList @Type,@DB,@BOQDivList,@ResDivList,@L2_List,@L3_List,@L4_List,@BoqResList,@ResTypeList,@BOQItem,@BOQDesc,@SheetDesc,@FromRow,@ToRow,@Package,@ResDesc,@isItemsAssigned,@isRessourcesAssigned,@boqStatus", parameters,
+                    result = await executeRawSP.ExecuteRawStoredProcedure(_mdbcontext, "sp_GetOriginalBoqList @Type,@DB,@BOQDivList,@ResDivList,@L2_List,@L3_List,@L4_List,@BoqResList,@ResTypeList,@BOQItem,@BOQDesc,@SheetDesc,@FromRow,@ToRow,@Package,@ResDesc,@isItemsAssigned,@isRessourcesAssigned,@boqStatus,@BOQRefNumber,@L5_List,@L6_List,@voItems", parameters,
                       x => new BoqRessourcesList
                       {
                           ItemO = (string)x["ItemO"],
@@ -223,6 +258,8 @@ namespace AccApi.Repository.Managers
                           L2 = x["L2"] != DBNull.Value ? (string)x["L2"] : null,
                           L3 = x["L3"] != DBNull.Value ? (string)x["L3"] : null,
                           L4 = x["L3"] != DBNull.Value ? (string)x["L4"] : null,
+                          L5 = (string)x["L5"],
+                          L6 = (string)x["L6"],
                           C1 = (string)x["C1"],
                           C2 = (string)x["C2"],
                           C3 = (string)x["C3"],
@@ -233,7 +270,7 @@ namespace AccApi.Repository.Managers
                     break;
 
                 case 5:
-                    result = await executeRawSP.ExecuteRawStoredProcedure(_mdbcontext, "sp_GetOriginalBoqList @Type,@DB,@BOQDivList,@ResDivList,@L2_List,@L3_List,@L4_List,@BoqResList,@ResTypeList,@BOQItem,@BOQDesc,@SheetDesc,@FromRow,@ToRow,@Package,@ResDesc,@isItemsAssigned,@isRessourcesAssigned,@boqStatus", parameters,
+                    result = await executeRawSP.ExecuteRawStoredProcedure(_mdbcontext, "sp_GetOriginalBoqList @Type,@DB,@BOQDivList,@ResDivList,@L2_List,@L3_List,@L4_List,@BoqResList,@ResTypeList,@BOQItem,@BOQDesc,@SheetDesc,@FromRow,@ToRow,@Package,@ResDesc,@isItemsAssigned,@isRessourcesAssigned,@boqStatus,@BOQRefNumber,@L5_List,@L6_List,@voItems", parameters,
                         x => new BoqRessourcesList
                         {
                             ScopeO = (int)x["ScopeO"]
@@ -241,7 +278,7 @@ namespace AccApi.Repository.Managers
                     break;
 
                 case 6:
-                    result = await executeRawSP.ExecuteRawStoredProcedure(_mdbcontext, "sp_GetOriginalBoqList @Type,@DB,@BOQDivList,@ResDivList,@L2_List,@L3_List,@L4_List,@BoqResList,@ResTypeList,@BOQItem,@BOQDesc,@SheetDesc,@FromRow,@ToRow,@Package,@ResDesc,@isItemsAssigned,@isRessourcesAssigned,@boqStatus", parameters,
+                    result = await executeRawSP.ExecuteRawStoredProcedure(_mdbcontext, "sp_GetOriginalBoqList @Type,@DB,@BOQDivList,@ResDivList,@L2_List,@L3_List,@L4_List,@BoqResList,@ResTypeList,@BOQItem,@BOQDesc,@SheetDesc,@FromRow,@ToRow,@Package,@ResDesc,@isItemsAssigned,@isRessourcesAssigned,@boqStatus,@BOQRefNumber,@L5_List,@L6_List,@voItems", parameters,
                       x => new BoqRessourcesList
                       {
                           ItemO = (string)x["ItemO"],
@@ -265,6 +302,8 @@ namespace AccApi.Repository.Managers
                           L2 = x["L2"] != DBNull.Value ? (string)x["L2"] : null,
                           L3 = x["L3"] != DBNull.Value ? (string)x["L3"] : null,
                           L4 = x["L3"] != DBNull.Value ? (string)x["L4"] : null,
+                          L5 = (string)x["L5"],
+                          L6 = (string)x["L6"],
                           C1 = (string)x["C1"],
                           C2 = (string)x["C2"],
                           C3 = (string)x["C3"],
@@ -529,8 +568,12 @@ namespace AccApi.Repository.Managers
                                                join b in _costDbcontext.TblBoqVds on o.ItemO equals b.BoqItem
                                                where b.BoqItem == ItemO
                                                join r in _costDbcontext.TblResources on b.BoqResSeq equals r.ResSeq
-                                               //join p in packList on b.BoqScope equals p.PkgeId into gj
-                                               //from pk in gj.DefaultIfEmpty()
+                                               // LEFT JOIN tblVoDtlBkd
+                                               join v in _costDbcontext.TblVoDtlBkds
+                                                   on b.BoqVoBkdSeq equals v.BSeq into vj
+                                               from vd in vj.DefaultIfEmpty()   // 👈 LEFT JOIN
+                                                //join p in packList on b.BoqScope equals p.PkgeId into gj
+                                                //from pk in gj.DefaultIfEmpty()
                                                select new BoqModel()
                                                {
                                                    RowNumber = o.RowNumber,
@@ -562,14 +605,20 @@ namespace AccApi.Repository.Managers
                                                    TotalUnitPrice = (b.BoqUprice * b.BoqQty) / o.UnitRate,
                                                    BoqInsertedFromVendan = b.BoqInsertedFromVendan,
                                                    BoqWBS=b.BoqWbs,
+                                                   boqVoSeq = b.BoqVoSeq,
+                                                   boqVoBkdSeq = b.BoqVoBkdSeq,
+                                                   // ✅ LEFT JOIN RESULT
+                                                   isExternal = vd != null ? (bool)vd.BisExternal : false
                                                });
 
 
             if (input.BOQDiv.Length > 0) condQuery = condQuery.Where(w => input.BOQDiv.Contains(w.SectionO));
-            if (!string.IsNullOrEmpty(input.BOQItem)) condQuery = condQuery.Where(w => w.ItemO.ToLower().Contains(input.BOQItem.ToLower()));
+            if (!string.IsNullOrWhiteSpace(input.BOQItem)) condQuery = condQuery.Where(w => (w.ItemO ?? "").ToLower().Contains(input.BOQItem.Trim().ToLower()));
             if (!string.IsNullOrEmpty(input.BOQDesc)) condQuery = condQuery.Where(w => w.DescriptionO.ToLower().Contains(input.BOQDesc.ToLower()));
             if (!string.IsNullOrEmpty(input.SheetDesc)) condQuery = condQuery.Where(w => w.ObSheetDesc == input.SheetDesc);
-            if (!string.IsNullOrEmpty(input.FromRow) && !string.IsNullOrEmpty(input.ToRow)) condQuery = condQuery.Where(w => w.RowNumber >= int.Parse(input.FromRow) && w.RowNumber <= int.Parse(input.ToRow));
+            // From Row / To Row each apply on their own (same as sp_GetOriginalBoqList)
+            if (int.TryParse(input.FromRow, out var fromRow) && fromRow > 0) condQuery = condQuery.Where(w => w.RowNumber >= fromRow);
+            if (int.TryParse(input.ToRow, out var toRow) && toRow > 0) condQuery = condQuery.Where(w => w.RowNumber <= toRow);
             //if (input.Package > 0) condQuery = condQuery.Where(w => input.Package.ToString().Contains(w.BoqScope.ToString())); //condQuery = condQuery.Where(w => w.Scope == input.Package || w.BoqScope == input.Package);
             if (input.RESDiv.Length > 0) condQuery = condQuery.Where(w => input.RESDiv.Contains(w.BoqDiv));
             if (input.RESType.Length > 0) condQuery = condQuery.Where(w => input.RESType.Contains(w.BoqCtg));
@@ -582,6 +631,7 @@ namespace AccApi.Repository.Managers
             if (input.boqLevel4.Length > 0) condQuery = condQuery.Where(w => input.boqLevel4.Contains(w.L4));
             if (!string.IsNullOrEmpty(input.obTradeDesc)) condQuery = condQuery.Where(w => w.ObTradeDesc.ToLower().Contains(input.obTradeDesc.ToLower()));
             if (input.boqResourceSeq.Length > 0) condQuery = condQuery.Where(w => input.boqResourceSeq.Contains(w.BoqResSeq));
+            if (input.voItems > 0) condQuery = condQuery.Where(w => w.BoqSeq > 0);
 
             switch (input.isRessourcesAssigned)
             {
@@ -626,11 +676,22 @@ namespace AccApi.Repository.Managers
             var packList = (from b in _mdbcontext.TblPackages
                             select b).ToList();
 
-            IEnumerable<BoqModel> condQuery = (from o in _costDbcontext.TblOriginalBoqVds
+            // BOQ-item filters that sp_GetOriginalBoqList applies but this method used to skip
+            // (BOQ SN, Level 5, Level 6). Applied in SQL before the join so "Select All" returns
+            // only the resources of the BOQ items shown in the filtered grid.
+            var origQuery = _costDbcontext.TblOriginalBoqVds.AsQueryable();
+            var boqSn = (input.BOQRefNumber ?? "").Trim();
+            if (boqSn != "") origQuery = origQuery.Where(o => o.RefNumber != null && o.RefNumber.Contains(boqSn));
+            if (input.boqLevel5 != null && input.boqLevel5.Length > 0) origQuery = origQuery.Where(o => input.boqLevel5.Contains(o.L5 ?? ""));
+            if (input.boqLevel6 != null && input.boqLevel6.Length > 0) origQuery = origQuery.Where(o => input.boqLevel6.Contains(o.L6 ?? ""));
+
+            IEnumerable<BoqModel> condQuery = (from o in origQuery
                                                join b in _costDbcontext.TblBoqVds on o.ItemO equals b.BoqItem
                                                join r in _costDbcontext.TblResources on b.BoqResSeq equals r.ResSeq
-                                               //join p in packList on b.BoqScope equals p.PkgeId into gj
-                                               //from pk in gj.DefaultIfEmpty()
+                                               // LEFT JOIN tblVoDtlBkd
+                                               join v in _costDbcontext.TblVoDtlBkds
+                                                   on b.BoqVoBkdSeq equals v.BSeq into vj
+                                               from vd in vj.DefaultIfEmpty()   // 👈 LEFT JOIN
                                                select new BoqModel()
                                                {
                                                    RowNumber = o.RowNumber,
@@ -659,14 +720,21 @@ namespace AccApi.Repository.Managers
                                                    L3 = ((o.L3 == null) ? "" : o.L3),
                                                    L4 = ((o.L4 == null) ? "" : o.L4),
                                                    AssignedPackage = "",
-                                                   BoqInsertedFromVendan = b.BoqInsertedFromVendan
+                                                   BoqInsertedFromVendan = b.BoqInsertedFromVendan,
+                                                   BoqWBS = b.BoqWbs,
+                                                   boqVoSeq = b.BoqVoSeq,
+                                                   boqVoBkdSeq=b.BoqVoBkdSeq,
+                                                   // ✅ LEFT JOIN RESULT
+                                                   isExternal = vd != null ? (bool)vd.BisExternal : false
                                                });
 
             if (input.BOQDiv.Length > 0) condQuery = condQuery.Where(w => input.BOQDiv.Contains(w.SectionO));
-            if (!string.IsNullOrEmpty(input.BOQItem)) condQuery = condQuery.Where(w => w.ItemO.ToLower().Contains(input.BOQItem.ToLower()));
+            if (!string.IsNullOrWhiteSpace(input.BOQItem)) condQuery = condQuery.Where(w => (w.ItemO ?? "").ToLower().Contains(input.BOQItem.Trim().ToLower()));
             if (!string.IsNullOrEmpty(input.BOQDesc)) condQuery = condQuery.Where(w => w.DescriptionO.ToLower().Contains(input.BOQDesc.ToLower()));
             if (!string.IsNullOrEmpty(input.SheetDesc)) condQuery = condQuery.Where(w => w.ObSheetDesc == input.SheetDesc);
-            if (!string.IsNullOrEmpty(input.FromRow) && !string.IsNullOrEmpty(input.ToRow)) condQuery = condQuery.Where(w => w.RowNumber >= int.Parse(input.FromRow) && w.RowNumber <= int.Parse(input.ToRow));
+            // From Row / To Row each apply on their own (same as sp_GetOriginalBoqList)
+            if (int.TryParse(input.FromRow, out var fromRow) && fromRow > 0) condQuery = condQuery.Where(w => w.RowNumber >= fromRow);
+            if (int.TryParse(input.ToRow, out var toRow) && toRow > 0) condQuery = condQuery.Where(w => w.RowNumber <= toRow);
             //if (input.Package > 0) condQuery = condQuery.Where(w => input.Package.ToString().Contains(w.BoqScope.ToString()));//condQuery.Where(w => w.Scope == input.Package || w.BoqScope == input.Package);
             if (input.RESDiv.Length > 0) condQuery = condQuery.Where(w => input.RESDiv.Contains(w.BoqDiv));
             if (input.RESType.Length > 0) condQuery = condQuery.Where(w => input.RESType.Contains(w.BoqCtg));
@@ -679,6 +747,12 @@ namespace AccApi.Repository.Managers
             if (input.boqLevel4.Length > 0) condQuery = condQuery.Where(w => input.boqLevel4.Contains(w.L4));
             if (!string.IsNullOrEmpty(input.obTradeDesc)) condQuery = condQuery.Where(w => w.ObTradeDesc.ToLower().Contains(input.obTradeDesc.ToLower()));
             if (input.boqResourceSeq.Length > 0) condQuery = condQuery.Where(w => input.boqResourceSeq.Contains(w.BoqResSeq));
+            // same as sp_GetOriginalBoqList: 1 = VO items only, 2 = non-VO items only
+            if (input.voItems == 1) condQuery = condQuery.Where(w => w.boqVoSeq > 0);
+            if (input.voItems == 2) condQuery = condQuery.Where(w => (w.boqVoSeq ?? 0) == 0);
+            // same as sp_GetOriginalBoqList @isItemsAssigned
+            if (input.isItemsAssigned == 1) condQuery = condQuery.Where(w => w.BoqScope > 0);
+            if (input.isItemsAssigned == 2) condQuery = condQuery.Where(w => w.BoqScope == null || w.BoqScope == 0);
 
             switch (input.isRessourcesAssigned)
             {
@@ -751,24 +825,87 @@ namespace AccApi.Repository.Managers
                 //}
                 //_context.SaveChanges();
 
-                var lstBoq = (from a in input.AssignBoqList
-                              join b in _costDbcontext.TblBoqVds on a.BoqSeq equals b.BoqSeq
-                              join o in _costDbcontext.TblOriginalBoqVds on b.BoqItem equals o.ItemO
-                              select b).ToList();
+                //var lstBoq = (from a in input.AssignBoqList
+                //              join b in _costDbcontext.TblBoqVds on a.BoqSeq equals b.BoqSeq
+                //              join o in _costDbcontext.TblOriginalBoqVds on new { Item = b.BoqItem, Project = b.BoqProject } equals new { Item = o.ItemO, Project = o.ProjectO }
+                //              select b).ToList();
 
+                List<BoqWithExternal> lstBoq =
+                (
+                    from a in input.AssignBoqList
+
+                    join b in _costDbcontext.TblBoqVds
+                        on a.BoqSeq equals b.BoqSeq
+
+                    join o in _costDbcontext.TblOriginalBoqVds
+                        on new { Item = b.BoqItem, Project = b.BoqProject }
+                        equals new { Item = o.ItemO, Project = o.ProjectO }
+
+                        // LEFT JOIN tblVoDtlBkd
+                    join v in _costDbcontext.TblVoDtlBkds
+                        on b.BoqVoBkdSeq equals v.BSeq into vj
+                    from vd in vj.DefaultIfEmpty()
+
+                    select new BoqWithExternal
+                    {
+                        Boq = b,
+                        IsExternal = vd?.BisExternal ?? false
+                    }
+                ).ToList();
+
+                var boqDict = lstBoq.ToDictionary(x => x.Boq.BoqSeq);
                 foreach (var item in input.AssignBoqList)
                 {
-                    lstBoq.Where(d => d.BoqSeq == item.BoqSeq).First().BoqScope = item.BoqScope;
+                    if (boqDict.TryGetValue(item.BoqSeq, out var entry) && !(entry.IsExternal == false && entry.Boq.BoqVoSeq > 0))
+                    {   
+                        entry.Boq.BoqScope = item.BoqScope;
+                        //entry.Boq.IsExternal = entry.IsExternal;
+                    }
                 }
-                _context.TblBoqVds.UpdateRange(lstBoq);
-                _context.SaveChanges();
+
+                //foreach (var item in input.AssignBoqList)
+                //{
+                //    lstBoq.Where(d => d.BoqSeq == item.BoqSeq).First().BoqScope = item.BoqScope;
+                //}
+                //_context.TblBoqVds.UpdateRange(lstBoq);
+                _costDbcontext.SaveChanges();
             }
+
             return true;
         }
 
         public List<PackageSuppliersPrice> GetPackageSuppliersPrice(int pckgID, SearchInput input, string CostConn)
         {
             AccDbContext _costDbcontext = new AccDbContext(CostConn);
+
+            // PERF: every query below starts "from cur in curList" (an in-memory list), so the joins run
+            // in .NET and each joined DbSet used to be downloaded WHOLE (tblRevisionDetails,
+            // tblOriginalBoq_vd, ...) — per supplier. On big projects this never finished.
+            // Load only this package's current-revision rows once; the queries keep the same logic
+            // (all of them already filter on SpPackageId == pckgID && PrRevNo == 0).
+            var pkSupplierPackages = _costDbcontext.TblSupplierPackages.AsNoTracking()
+                .Where(a => a.SpPackageId == pckgID).ToList();
+            var pkSpIds = pkSupplierPackages.Select(a => a.SpPackSuppId).Distinct().ToList();
+            var pkRevisions = _costDbcontext.TblSupplierPackageRevisions.AsNoTracking()
+                .Where(b => b.PrPackSuppId != null && pkSpIds.Contains(b.PrPackSuppId.Value) && b.PrRevNo == 0).ToList();
+            var pkRevIds = pkRevisions.Select(b => b.PrRevId).Distinct().ToList();
+            var pkRevisionDetails = _costDbcontext.TblRevisionDetails.AsNoTracking()
+                .Where(c => pkRevIds.Contains(c.RdRevisionId)).ToList();
+            var pkRevisionFields = _costDbcontext.TblRevisionFields.AsNoTracking()
+                .Where(f => pkRevIds.Contains(f.RevisionId)).ToList();
+            var pkItemCodes = pkRevisionDetails.Select(c => c.RdBoqItem)
+                .Concat(pkRevisionDetails.Select(c => c.ParentItemO))
+                .Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
+            var pkOriginalBoq = new List<TblOriginalBoqVd>();
+            for (int i = 0; i < pkItemCodes.Count; i += 2000)   // chunked IN (...) lists
+            {
+                var chunk = pkItemCodes.Skip(i).Take(2000).ToList();
+                pkOriginalBoq.AddRange(_costDbcontext.TblOriginalBoqVds.AsNoTracking().Where(o => chunk.Contains(o.ItemO)).ToList());
+            }
+            var pkNewItemIds = pkRevisionDetails.Where(c => c.NewItemId != null).Select(c => c.NewItemId.Value).Distinct().ToList();
+            var pkNewItems = _costDbcontext.NewItems.AsNoTracking().Where(i => pkNewItemIds.Contains(i.Id)).ToList();
+            var pkNewItemResIds = pkRevisionDetails.Where(c => c.NewItemResourceId != null).Select(c => c.NewItemResourceId.Value).Distinct().ToList();
+            var pkNewItemResources = _costDbcontext.NewItemResources.AsNoTracking().Where(r => pkNewItemResIds.Contains(r.Id)).ToList();
 
             //AccDbContext _costDbcontext = new AccDbContext(_globalLists.GetAccDbconnectionString());
 
@@ -777,8 +914,8 @@ namespace AccApi.Repository.Managers
                            select b).ToList();
 
             var usedCur = from cur in curList
-                          join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                          join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                          join b in pkRevisions on cur.CurId equals b.PrCurrency
+                          join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
                           where (a.SpPackageId == pckgID && b.PrRevNo == 0)
                           group cur by cur.CurCode into g
                           select new LiveExchange
@@ -801,8 +938,8 @@ namespace AccApi.Repository.Managers
                            select b).ToList();
 
             var supplierPackageRev = (from sup in supList
-                                      join b in _costDbcontext.TblSupplierPackages on sup.SupCode equals b.SpSupplierId
-                                      join rev in _costDbcontext.TblSupplierPackageRevisions on b.SpPackSuppId equals rev.PrPackSuppId
+                                      join b in pkSupplierPackages on sup.SupCode equals b.SpSupplierId
+                                      join rev in pkRevisions on b.SpPackSuppId equals rev.PrPackSuppId
                                       where (b.SpPackageId == pckgID && rev.PrRevNo == 0)
                                       select new PackageSuppliersPrice
                                       {
@@ -842,10 +979,10 @@ namespace AccApi.Repository.Managers
                             if (byboq == 1)
                             {
                                 revDtlQry = (from cur in curList
-                                             join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                             join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                             join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                             join o in _costDbcontext.TblOriginalBoqVds on c.RdBoqItem equals o.ItemO
+                                             join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                             join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                             join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                             join o in pkOriginalBoq on c.RdBoqItem equals o.ItemO
                                              join sup in supList on a.SpSupplierId equals sup.SupCode
                                              where (a.SpPackageId == pckgID && b.PrRevNo == 0 && (c.IsNew == false || c.IsNew == null)
                                              && (c.IsAlternative == false || c.IsAlternative == null))
@@ -884,10 +1021,10 @@ namespace AccApi.Repository.Managers
 
 
                                 var revDtlQryNew = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join itm in _costDbcontext.NewItems on c.NewItemId equals itm.Id
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join itm in pkNewItems on c.NewItemId equals itm.Id
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsNew == true)
                                                     select new RevisionDetails
@@ -914,10 +1051,10 @@ namespace AccApi.Repository.Managers
                                                     }).ToList();
 
                                 var revDtlQryAlt = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join o in _costDbcontext.TblOriginalBoqVds on c.ParentItemO equals o.ItemO
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join o in pkOriginalBoq on c.ParentItemO equals o.ItemO
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsAlternative == true && c.UnitPriceAfterDiscount > 0)
                                                     select new RevisionDetails
@@ -954,12 +1091,12 @@ namespace AccApi.Repository.Managers
                             else
                             {
                                 revDtlQry = (from cur in curList
-                                             join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                             join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                             join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                             join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                             join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                             join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
                                              //join d in _costDbcontext.TblBoqVds on c.RdResourceSeq equals d.BoqResSeq
                                              //join e in _costDbcontext.TblResources on d.BoqResSeq equals e.ResSeq
-                                             //join o in _costDbcontext.TblOriginalBoqVds on d.BoqItem equals o.ItemO
+                                             //join o in pkOriginalBoq on d.BoqItem equals o.ItemO
                                              join sup in supList on a.SpSupplierId equals sup.SupCode
                                              where (a.SpPackageId == pckgID && b.PrRevNo == 0 &&
                                              (c.IsNew == false || c.IsNew == null) && (c.IsAlternative == false || c.IsAlternative == null))
@@ -1013,11 +1150,11 @@ namespace AccApi.Repository.Managers
                                 if (!string.IsNullOrEmpty(input.RESDesc)) revDtlQry = revDtlQry.Where(w => w.ResDescription.ToLower().Contains(input.RESDesc.ToLower()));
 
                                 var revDtlQryNew = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join i in _costDbcontext.NewItems on c.NewItemId equals i.Id
-                                                    join newr in _costDbcontext.NewItemResources on c.NewItemResourceId equals newr.Id
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join i in pkNewItems on c.NewItemId equals i.Id
+                                                    join newr in pkNewItemResources on c.NewItemResourceId equals newr.Id
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsNew == true)
                                                     select new RevisionDetails
@@ -1060,9 +1197,9 @@ namespace AccApi.Repository.Managers
 
 
                                 var revDtlQryAlt = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
                                                     //join d in _costDbcontext.TblBoqVds on c.ParentResourceId equals d.BoqSeq
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsAlternative == true && c.UnitPriceAfterDiscount > 0)
                                                     select new RevisionDetails
@@ -1140,10 +1277,10 @@ namespace AccApi.Repository.Managers
                             if (byboq == 1)
                             {
                                 revDtlQry = (from cur in curList
-                                             join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                             join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                             join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                             join o in _costDbcontext.TblOriginalBoqVds on c.RdBoqItem equals o.ItemO
+                                             join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                             join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                             join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                             join o in pkOriginalBoq on c.RdBoqItem equals o.ItemO
                                              join sup in supList on a.SpSupplierId equals sup.SupCode
                                              where (a.SpPackageId == pckgID && b.PrRevNo == 0 && a.SpSupplierId == item.SupplierId)
                                              select new RevisionDetails
@@ -1182,10 +1319,10 @@ namespace AccApi.Repository.Managers
 
 
                                 var revDtlQryNew = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join itm in _costDbcontext.NewItems on c.NewItemId equals itm.Id
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join itm in pkNewItems on c.NewItemId equals itm.Id
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsNew == true)
                                                     select new RevisionDetails
@@ -1212,10 +1349,10 @@ namespace AccApi.Repository.Managers
                                                     }).ToList();
 
                                 var revDtlQryAlt = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join o in _costDbcontext.TblOriginalBoqVds on c.ParentItemO equals o.ItemO
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join o in pkOriginalBoq on c.ParentItemO equals o.ItemO
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsAlternative == true)
                                                     select new RevisionDetails
@@ -1251,11 +1388,11 @@ namespace AccApi.Repository.Managers
                             else
                             {
                                 revDtlQry = (from cur in curList
-                                             join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                             join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                             join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                             join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                             join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                             join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
                                              //join d in _costDbcontext.TblBoqVds on c.RdResourceSeq equals d.BoqResSeq
-                                             //join o in _costDbcontext.TblOriginalBoqVds on d.BoqItem equals o.ItemO
+                                             //join o in pkOriginalBoq on d.BoqItem equals o.ItemO
                                              join sup in supList on a.SpSupplierId equals sup.SupCode
                                              where (a.SpPackageId == pckgID && b.PrRevNo == 0 && a.SpSupplierId == item.SupplierId
                                              && (c.IsNew == false || c.IsNew == null) && (c.IsAlternative == false || c.IsAlternative == null))
@@ -1309,11 +1446,11 @@ namespace AccApi.Repository.Managers
 
 
                                 var revDtlQryNew = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join i in _costDbcontext.NewItems on c.NewItemId equals i.Id
-                                                    join newr in _costDbcontext.NewItemResources on c.NewItemResourceId equals newr.Id
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join i in pkNewItems on c.NewItemId equals i.Id
+                                                    join newr in pkNewItemResources on c.NewItemResourceId equals newr.Id
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsNew == true)
                                                     select new RevisionDetails
@@ -1354,9 +1491,9 @@ namespace AccApi.Repository.Managers
                                                     }).ToList();
 
                                 var revDtlQryAlt = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
                                                     //join d in _costDbcontext.TblBoqVds on c.ParentResourceId equals d.BoqSeq
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsAlternative == true)
@@ -1407,9 +1544,9 @@ namespace AccApi.Repository.Managers
                             }
 
                             fieldLists = (from cur in curList
-                                          join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                          join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                          join c in _costDbcontext.TblRevisionFields on b.PrRevId equals c.RevisionId
+                                          join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                          join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                          join c in pkRevisionFields on b.PrRevId equals c.RevisionId
                                           where (a.SpPackageId == pckgID && b.PrRevNo == 0 && a.SpSupplierId == item.SupplierId)
 
                                           select new FieldList
@@ -1460,12 +1597,313 @@ namespace AccApi.Repository.Managers
                 }
             }
 
-            result = result
-            .OrderBy(x => x.SupplierName == "Ideal" ? 1 : 0)  // put "Ideal" last
-            .ThenBy(x => x.SupplierName)                      // sort others alphabetically
-            .ToList();
+            /*
+             * Apply generated maximum prices to suppliers whose
+             * Final U.P. is zero or null.
+             *
+             * This must run after all suppliers and their revisionDetails
+             * have been added to result because the maximum price must be
+             * calculated by comparing the same row across all suppliers.
+             *
+             * This function also recalculates:
+             * 1. totalPriceAfterExchange
+             * 2. Sub-Total / totalprice
+             * 3. Additional Fees / totalAdditionalPrice
+             * 4. Grand Total / totalNetPrice
+             */
+            ApplyCalculatedPricesAndRecalculateTotals(result, ExchNowList);
+
+            result = result.OrderBy(x => x.SupplierName == "Ideal" ? 1 : 0).ThenBy(x => x.SupplierName).ToList();
 
             return result;
+        }
+
+        private static string BuildComparisonPriceKey(
+    RevisionDetails detail,
+    byte byBoq)
+        {
+            if (detail == null)
+                return string.Empty;
+
+            string comparisonIdentifier;
+
+            if (byBoq == 1)
+            {
+                /*
+                 * BOQ comparison.
+                 */
+                comparisonIdentifier =
+                    !string.IsNullOrWhiteSpace(detail.ItemO)
+                        ? detail.ItemO.Trim()
+                        : Convert.ToString(detail.NewItemId ?? 0);
+            }
+            else
+            {
+                /*
+                 * Resource comparison.
+                 *
+                 * resourceID is preferred. Some alternative or new rows may
+                 * not contain a reliable resourceID, so the description and
+                 * new-resource ID are retained as fallbacks.
+                 */
+                comparisonIdentifier =
+                    !string.IsNullOrWhiteSpace(detail.resourceID)
+                        ? detail.resourceID.Trim()
+                        : !string.IsNullOrWhiteSpace(detail.ResDescription)
+                            ? detail.ResDescription.Trim()
+                            : Convert.ToString(detail.NewItemResourceId ?? 0);
+            }
+
+            return string.Join(
+                "|",
+                byBoq,
+                comparisonIdentifier.ToUpperInvariant(),
+                detail.IsAlternative == true ? "ALT" : "NORMAL",
+                detail.IsNewItem == true ? "NEW" : "EXISTING");
+        }
+
+        private static void ApplyCalculatedPricesAndRecalculateTotals(
+    List<PackageSuppliersPrice> result,
+    List<LiveExchange> exchangeRates)
+        {
+            if (result == null || result.Count == 0)
+                return;
+
+            /*
+             * Only actual suppliers are used when determining the
+             * maximum submitted Final U.P.
+             *
+             * The Ideal column must not be a source or target of the
+             * calculated missing-price operation.
+             */
+            var actualSuppliers = result
+                .Where(x =>
+                    x != null &&
+                    x.SupplierId != 0 &&
+                    !string.Equals(
+                        x.SupplierName,
+                        "Ideal",
+                        StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (actualSuppliers.Count == 0)
+                return;
+
+            /*
+             * Build the maximum positive Final U.P. for every BOQ item
+             * or resource row.
+             */
+            var maximumPriceByComparisonRow = actualSuppliers
+                .Where(x => x.revisionDetails != null)
+                .SelectMany(
+                    supplier => supplier.revisionDetails
+                        .Where(detail =>
+                            detail != null &&
+                            detail.IsExcluded != true &&
+                            Convert.ToDouble(
+                                detail.UPriceAfterDiscount ?? 0) > 0)
+                        .Select(detail => new
+                        {
+                            Key = BuildComparisonPriceKey(
+                                detail,
+                                supplier.ByBoq),
+
+                            FinalUnitPrice =
+                                Convert.ToDouble(
+                                    detail.UPriceAfterDiscount ?? 0)
+                        }))
+                .Where(x => !string.IsNullOrWhiteSpace(x.Key))
+                .GroupBy(x => x.Key)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Max(x => x.FinalUnitPrice));
+
+            /*
+             * Apply the maximum Final U.P. where a supplier has zero
+             * or null Final U.P.
+             */
+            foreach (var supplier in actualSuppliers)
+            {
+                if (supplier.revisionDetails == null)
+                    continue;
+
+                foreach (var detail in supplier.revisionDetails)
+                {
+                    if (detail == null)
+                        continue;
+
+                    /*
+                     * Excluded items must remain zero and must not
+                     * contribute to the totals.
+                     */
+                    if (detail.IsExcluded == true)
+                    {
+                        detail.IsCalculatedPrice = false;
+                        detail.totalPriceAfterExchange = 0;
+                        continue;
+                    }
+
+                    double existingFinalUnitPrice =
+                        Convert.ToDouble(
+                            detail.UPriceAfterDiscount ?? 0);
+
+                    if (existingFinalUnitPrice > 0)
+                    {
+                        detail.IsCalculatedPrice = false;
+                        continue;
+                    }
+
+                    string comparisonKey =
+                        BuildComparisonPriceKey(
+                            detail,
+                            supplier.ByBoq);
+
+                    if (string.IsNullOrWhiteSpace(comparisonKey))
+                    {
+                        detail.IsCalculatedPrice = false;
+                        continue;
+                    }
+
+                    if (!maximumPriceByComparisonRow.TryGetValue(
+                            comparisonKey,
+                            out double maximumFinalUnitPrice))
+                    {
+                        /*
+                         * None of the suppliers priced this row.
+                         * Leave the price as zero.
+                         */
+                        detail.IsCalculatedPrice = false;
+                        continue;
+                    }
+
+                    if (maximumFinalUnitPrice <= 0)
+                    {
+                        detail.IsCalculatedPrice = false;
+                        continue;
+                    }
+
+                    /*
+                     * This is a generated comparison price.
+                     */
+                    detail.UPriceAfterDiscount =
+                        Math.Round(
+                            maximumFinalUnitPrice,
+                            2);
+
+                    /*
+                     * Keep the regular price field synchronized for
+                     * any UI section that still displays detail.price.
+                     */
+                    detail.price =
+                        Math.Round(
+                            maximumFinalUnitPrice,
+                            2);
+
+                    detail.IsCalculatedPrice = true;
+
+                    decimal comparisonQuantity;
+
+                    if (supplier.ByBoq == 1)
+                    {
+                        comparisonQuantity =
+                            Convert.ToDecimal(
+                                detail.QtyO ?? 0);
+                    }
+                    else
+                    {
+                        comparisonQuantity =
+                            Convert.ToDecimal(
+                                detail.resourceQty ?? 0);
+                    }
+
+                    decimal exchangeRate = 1m;
+
+                    if (!string.IsNullOrWhiteSpace(
+                            detail.OriginalCurrency))
+                    {
+                        var currencyExchangeRate =
+                            exchangeRates?
+                                .FirstOrDefault(x =>
+                                    string.Equals(
+                                        x.fromCurrency,
+                                        detail.OriginalCurrency,
+                                        StringComparison.OrdinalIgnoreCase));
+
+                        if (currencyExchangeRate != null)
+                        {
+                            exchangeRate =
+                                Convert.ToDecimal(
+                                    currencyExchangeRate.ExchRateNow);
+                        }
+                    }
+
+                    detail.totalPriceAfterExchange =
+                        comparisonQuantity *
+                        Convert.ToDecimal(
+                            detail.UPriceAfterDiscount ?? 0) *
+                        exchangeRate;
+                }
+            }
+
+            /*
+             * Recalculate Sub-Total, Additional Fees, and Grand Total.
+             *
+             * This is required because these totals were originally
+             * calculated before the generated prices were applied.
+             */
+            foreach (var supplier in result)
+            {
+                if (supplier == null)
+                    continue;
+
+                supplier.totalprice = 0m;
+                supplier.totalAdditionalPrice = 0m;
+                supplier.totalNetPrice = 0m;
+
+                if (supplier.revisionDetails != null)
+                {
+                    supplier.totalprice =
+                        supplier.revisionDetails
+                            .Where(detail =>
+                                detail != null &&
+                                detail.IsExcluded != true)
+                            .Sum(detail =>
+                                detail.totalPriceAfterExchange);
+                }
+
+                if (supplier.fieldLists != null)
+                {
+                    foreach (var field in supplier.fieldLists)
+                    {
+                        if (field == null)
+                            continue;
+
+                        if (field.Type == 1)
+                        {
+                            /*
+                             * Fixed additional amount.
+                             */
+                            supplier.totalAdditionalPrice +=
+                                Convert.ToDecimal(field.Value);
+                        }
+                        else
+                        {
+                            /*
+                             * Percentage additional amount.
+                             * The percentage is now calculated using
+                             * the corrected supplier Sub-Total.
+                             */
+                            supplier.totalAdditionalPrice +=
+                                supplier.totalprice *
+                                (Convert.ToDecimal(field.Value) / 100m);
+                        }
+                    }
+                }
+
+                supplier.totalNetPrice =
+                    supplier.totalprice +
+                    supplier.totalAdditionalPrice;
+            }
         }
 
         private double GetExchange(string foreignCurrency, string CostConn)
@@ -1585,6 +2023,7 @@ namespace AccApi.Repository.Managers
                         File.Delete(excelName);
 
                     excelName = excelName.Replace("/", "-");
+                    excelName = excelName.Replace("&", "-");
                     xlPackage.SaveAs(excelName);
                 }
             }
@@ -1659,6 +2098,7 @@ namespace AccApi.Repository.Managers
                         worksheet.Cells[i, 6].Value = (x.BoqCtg == null) ? "" : x.BoqCtg;
                         worksheet.Cells[i, 7].Value = (x.BoqUnitMesure == null) ? "" : x.BoqUnitMesure;
                         worksheet.Cells[i, 8].Value = (x.BoqQty == null) ? "" : x.BoqQty;
+                        worksheet.Cells[i, 9].Style.Numberformat.Format = "#,##0.0000";
                         worksheet.Cells[i, 9].Value = (x.BoqUprice == null) ? "" : x.BoqUprice;
                         //worksheet.Cells[i, 8].Style.Numberformat.Format = "#,##0.0";
                         worksheet.Cells[i, 10].Value = (x.BoqTotalPrice == null) ? "" : x.BoqTotalPrice;
@@ -1668,7 +2108,7 @@ namespace AccApi.Repository.Managers
                         //worksheet.Cells[i, 12].Value = (x.BoqUnitMesure_st == null) ? "" : x.BoqUnitMesure_st;
                         //worksheet.Cells[i, 13].Value = (x.BoqQty_st == null) ? "" : x.BoqQty_st;
                         worksheet.Cells[i, 11].Value =(x.BoqInsertedFromVendan==1) ? (x.BoqUpriceBeforeDisct) :  ( (x.BoqUprice_st == null) ? "" : x.BoqUprice_st);
-                        worksheet.Cells[i, 11].Style.Numberformat.Format = "#,##0.0";
+                        worksheet.Cells[i, 11].Style.Numberformat.Format = "#,##0.0000";
                         worksheet.Cells[i, 12].Value = (x.BoqInsertedFromVendan == 1) ? (x.BoqQty * x.BoqUpriceBeforeDisct) : ((x.BoqTotalPrice_st == null) ? "" : x.BoqTotalPrice_st);
                         worksheet.Cells[i, 12].Style.Numberformat.Format = "#,##0.0";
 
@@ -1693,6 +2133,7 @@ namespace AccApi.Repository.Managers
                         File.Delete(excelName);
 
                     excelName = excelName.Replace("/", "-");
+                    excelName = excelName.Replace("&", "-");
                     xlPackage.SaveAs(excelName);
                 }
             }
@@ -1959,6 +2400,7 @@ namespace AccApi.Repository.Managers
                         File.Delete(excelName);
 
                     excelName = excelName.Replace("/", "-");
+                    excelName = excelName.Replace("&", "-");
                     xlPackage.SaveAs(excelName);
 
                     //excelName = "Package-Aluminum Doors and Windows.xlsx";
@@ -1989,31 +2431,156 @@ namespace AccApi.Repository.Managers
                 return false;
         }
 
-        public bool updateBoqRes(string CostConn, BoqModel res, int type)
+        public bool updateBoqRes(string CostConn, string TSConn, string usrEmail, BoqModel res, int type)
         {
             AccDbContext _context = new AccDbContext(CostConn);
 
-            var result = _context.TblBoqVds.Where(x => x.BoqSeq == res.BoqSeq).FirstOrDefault();
+            //var result = _context.TblBoqVds.Where(x => x.BoqSeq == res.BoqSeq).FirstOrDefault();
+            bool isExternal = false;
+
+            var boqVd = (from b in _context.TblBoqVds
+                       join o in _context.TblOriginalBoqVds on b.BoqItem equals o.ItemO
+                       where b.BoqSeq == res.BoqSeq
+                       select b)
+                        .FirstOrDefault();
 
             if (type == 1)
-                result.BoqQtyScope = res.BoqScopeQty;
+                boqVd.BoqQtyScope = res.BoqScopeQty;
             else
-                result.BoqUprice = res.BoqUprice;
-
-            if (result != null)
             {
-                _context.TblBoqVds.Update(result);
+                //1- update boq vd
+                boqVd.BoqUprice = res.BoqUprice;
+
+                if (boqVd.BoqVoBkdSeq > 0)
+                {
+                    isExternal = _context.TblVoDtlBkds
+                                    .Where(x => x.BSeq == boqVd.BoqVoBkdSeq)
+                                    .Select(x => x.BisExternal ?? false)
+                                    .FirstOrDefault();
+
+                    if (isExternal)
+                    {
+                        //2- update VO bkd item
+                        var voBkd = _context.TblVoDtlBkds
+                                    .FirstOrDefault(x => x.BSeq == boqVd.BoqVoBkdSeq);
+
+                        if (voBkd != null)
+                        {
+                            voBkd.BUnitRate = res.BoqUprice;
+                            voBkd.BAmt = res.BoqUprice * voBkd.BQty;                        
+                            _context.TblVoDtlBkds.Update(voBkd);
+                            _context.SaveChanges();
+                        }
+
+                        //3- update ST external item
+                        var voST = _context.TblBoqs
+                                    .FirstOrDefault(x => x.BoqVoBkdSeq == boqVd.BoqVoBkdSeq);
+
+                        if (voST != null)
+                        {
+                            voST.BoqUprice = res.BoqUprice;
+                            _context.TblBoqs.Update(voST);
+                            _context.SaveChanges();
+                        }
+
+                        PolicyDbContext _TSdbcontext = new PolicyDbContext(TSConn);
+                        string userInsEmail = _TSdbcontext.TblUsers.FirstOrDefault(x => x.UsrId == voBkd.InsertedUser)?.UsrEmail;
+
+                        if (userInsEmail != "")
+                        {
+                            //To
+                            List<string> mylistTo = new List<string>();
+                            mylistTo.Add(userInsEmail);
+
+                            //CC
+                            List<string> mylistCC = new List<string>();
+                            if (usrEmail != "")
+                                mylistCC.Add(usrEmail);
+
+                            //BCC
+                            List<string> mylistBCC = new List<string>();
+
+                            //Subject
+
+                            var VO = (from bkd in _context.TblVoDtlBkds
+                                          join dtl in _context.TblVodtls
+                                              on bkd.BVoSeq equals dtl.Seq
+                                          join hdr in _context.TblVohdrs
+                                              on dtl.SeqHdr equals hdr.VoSeq
+                                          where bkd.BSeq == boqVd.BoqVoBkdSeq
+                                      select new
+                                          {
+                                              Bkd = bkd,
+                                              Dtl = dtl,
+                                              Hdr = hdr
+                                          })
+                                       .FirstOrDefault();
+
+                            var p = _context.TblParameters.FirstOrDefault();
+                            string ProjectName = p.Project;
+
+                            string Subject = "VO Price Updated: Project (<b>" + ProjectName + "</b>) VO (" + VO.Hdr.Ref + ") Item ( " + VO.Dtl.Item + " )";
+
+                            string MailBody="";
+                            MailBody += "Dear Sir,<br><br>";
+                            MailBody += "Please be informed that the price has been updated :<br><br>";
+                            MailBody += "Project : <b>" + ProjectName + "</b><br>";
+                            MailBody += "VO : <b>" + VO.Hdr.Ref + "</b><br>";
+                            MailBody += "Item : <b>" + VO.Dtl.Item + "</b><br>";
+                            MailBody += "Item Description : <b>" + VO.Bkd.BDesc + "</b><br>";
+                            MailBody += "Unit Price : <b>" + (res.BoqUprice ?? 0).ToString("N0") + "</b><br>";
+                            MailBody += "Updated By : <b>" + usrEmail + "</b> <br><br><br>";
+                            MailBody += "Best regards";
+
+                            var AttachmentList = new List<string>();
+
+                            Mail m = new Mail();
+                            var sent = m.SendMail(mylistTo, mylistCC, mylistBCC, Subject, MailBody, AttachmentList,true, null);
+                        }
+
+                    }
+                }       
+                
+            }
+
+
+            if (boqVd != null)
+            {
+                _context.TblBoqVds.Update(boqVd);
                 _context.SaveChanges();
 
-                var totalPrice = _context.TblBoqVds.Where(x => x.BoqItem == result.BoqItem).Sum(x => x.BoqQty * x.BoqUprice).Value;
+                //var totalPrice = _context.TblBoqVds.Where(x => x.BoqItem == result.BoqItem).Sum(x => x.BoqQty * x.BoqUprice).Value;
+                var totalPrice = (from b in _context.TblBoqVds
+                                 join o in _context.TblOriginalBoqVds on b.BoqItem equals o.ItemO
+                                 where b.BoqItem == boqVd.BoqItem
+                                 select b.BoqQty * b.BoqUprice)
+                                .Sum();
 
-                var origboq = _context.TblOriginalBoqVds.Where(x => x.ItemO == result.BoqItem).FirstOrDefault();
+                var origboq = _context.TblOriginalBoqVds.Where(x => x.ItemO == boqVd.BoqItem).FirstOrDefault();
                 origboq.Submitted = totalPrice;
                 origboq.UnitRate = totalPrice / origboq.QtyO;
                 _context.TblOriginalBoqVds.Update(origboq);
                 _context.SaveChanges();
 
+
+                if ( (boqVd.BoqVoBkdSeq > 0) & isExternal)
+                {
+                    var totalPriceST = (from b in _context.TblBoqs
+                                      join o in _context.TblOriginalBoqs on b.BoqItem equals o.ItemO
+                                      where b.BoqItem == boqVd.BoqItem
+                                      select b.BoqQty * b.BoqUprice)
+                                      .Sum();
+
+                    var origboqST = _context.TblOriginalBoqs.Where(x => x.ItemO == boqVd.BoqItem).FirstOrDefault();
+                    origboqST.Submitted = totalPriceST;
+                    origboqST.UnitRate = totalPriceST / origboqST.QtyO;
+                    _context.TblOriginalBoqs.Update(origboqST);
+                    _context.SaveChanges();
+
+                }
+
                 return true;
+
             }
             else
                 return false;
@@ -2088,8 +2655,10 @@ namespace AccApi.Repository.Managers
             //        TotalBudget = p.Sum(c => c.BoqQty * c.BoqUprice)
             //    }).ToList();
 
-            var pckgesCost = from e in _costDbcontext.TblBoqVds.Where(x => x.BoqScope > 0)
-                             group e by e.BoqScope into g
+            var pckgesCost = from b in _costDbcontext.TblBoqVds
+                             join o in _costDbcontext.TblOriginalBoqVds
+                             on b.BoqItem equals o.ItemO where b.BoqScope>0
+                             group b by b.BoqScope into g
                              select new packagesList
                              {
                                  PkgeId = g.Key,
@@ -2180,25 +2749,34 @@ namespace AccApi.Repository.Managers
                     worksheet.Cells[r, 23].Value = "Level 4";
                     worksheet.Column(23).Width = 50;
                     worksheet.Columns[23].Style.WrapText = true;
-                    worksheet.Cells[r, 24].Value = "C 1";
+
+                    worksheet.Cells[r, 24].Value = "Level 5";
                     worksheet.Column(24).Width = 50;
                     worksheet.Columns[24].Style.WrapText = true;
-                    worksheet.Cells[r, 25].Value = "C 2";
+
+                    worksheet.Cells[r, 25].Value = "Level 6";
                     worksheet.Column(25).Width = 50;
                     worksheet.Columns[25].Style.WrapText = true;
-                    worksheet.Cells[r, 26].Value = "C 3";
+
+                    worksheet.Cells[r, 26].Value = "C 1";
                     worksheet.Column(26).Width = 50;
                     worksheet.Columns[26].Style.WrapText = true;
-                    worksheet.Cells[r, 27].Value = "C 4";
+                    worksheet.Cells[r, 27].Value = "C 2";
                     worksheet.Column(27).Width = 50;
                     worksheet.Columns[27].Style.WrapText = true;
-
-                    worksheet.Cells[r, 28].Value = "Res Div";
+                    worksheet.Cells[r, 28].Value = "C 3";
+                    worksheet.Column(28).Width = 50;
                     worksheet.Columns[28].Style.WrapText = true;
-                    worksheet.Cells[r, 29].Value = "Res SubDiv";
+                    worksheet.Cells[r, 29].Value = "C 4";
+                    worksheet.Column(29).Width = 50;
                     worksheet.Columns[29].Style.WrapText = true;
-                    worksheet.Cells[r, 30].Value = "Res Trade";
+
+                    worksheet.Cells[r, 30].Value = "Res Div";
                     worksheet.Columns[30].Style.WrapText = true;
+                    worksheet.Cells[r, 31].Value = "Res SubDiv";
+                    worksheet.Columns[31].Style.WrapText = true;
+                    worksheet.Cells[r, 32].Value = "Res Trade";
+                    worksheet.Columns[32].Style.WrapText = true;
                 }
 
                 r = 2;
@@ -2322,14 +2900,15 @@ namespace AccApi.Repository.Managers
                                     worksheet.Cells[r, 21].Value = (y.L2 == null) ? "" : y.L2;
                                     worksheet.Cells[r, 22].Value = (y.L3 == null) ? "" : y.L3;
                                     worksheet.Cells[r, 23].Value = (y.L4 == null) ? "" : y.L4;
-                                    worksheet.Cells[r, 24].Value = (y.C1 == null) ? "" : y.C1;
-                                    worksheet.Cells[r, 25].Value = (y.C2 == null) ? "" : y.C2;
-                                    worksheet.Cells[r, 26].Value = (y.C3 == null) ? "" : y.C3;
-                                    worksheet.Cells[r, 27].Value = (y.C4 == null) ? "" : y.C4;
-
-                                    worksheet.Cells[r, 28].Value = y.BoqDiv;
-                                    worksheet.Cells[r, 29].Value = y.BoqSubDiv;
-                                    worksheet.Cells[r, 30].Value = y.BoqTrade;
+                                    worksheet.Cells[r, 24].Value = (y.L5 == null) ? "" : y.L5;
+                                    worksheet.Cells[r, 25].Value = (y.L6 == null) ? "" : y.L6;
+                                    worksheet.Cells[r, 26].Value = (y.C1 == null) ? "" : y.C1;
+                                    worksheet.Cells[r, 27].Value = (y.C2 == null) ? "" : y.C2;
+                                    worksheet.Cells[r, 28].Value = (y.C3 == null) ? "" : y.C3;
+                                    worksheet.Cells[r, 29].Value = (y.C4 == null) ? "" : y.C4;
+                                    worksheet.Cells[r, 30].Value = y.BoqDiv;
+                                    worksheet.Cells[r, 31].Value = y.BoqSubDiv;
+                                    worksheet.Cells[r, 32].Value = y.BoqTrade;
 
                                     OldBoq = Boq;
                                     r++;
@@ -2352,6 +2931,7 @@ namespace AccApi.Repository.Managers
                     excelName = $"{ProjectName}-Packages Dry Cost-{DateTime.Now.ToString("dd-MM-yyyy")}.xlsx";
 
                 excelName = excelName.Replace("/", "-");
+                excelName = excelName.Replace("&", "-");
 
                 //string filePath = "C:\\App\\ExportExcel\\vendan\\" + excelName;
 
@@ -2432,7 +3012,12 @@ namespace AccApi.Repository.Managers
 
             var packList = await _context.TblSupplierPackages.Where(x => x.SpPackageId == id).ToListAsync();
             var packOriginalBoq = await _context.TblOriginalBoqVds.Where(x => x.Scope == id).ToListAsync();
-            var packBoq = await _context.TblBoqVds.Where(x => x.BoqScope == id).ToListAsync();
+
+            //var packBoq = await _context.TblBoqVds.Where(x => x.BoqScope == id).ToListAsync();
+            var packBoq = await (from b in _context.TblBoqVds
+                                 join o in _context.TblOriginalBoqVds on b.BoqItem equals o.ItemO
+                                 where b.BoqScope == id
+                                 select b).ToListAsync();
 
             if (!packList.Any() && !packOriginalBoq.Any() && !packBoq.Any())
             {
@@ -2596,7 +3181,10 @@ namespace AccApi.Repository.Managers
                                join b in _costDbcontext.TblOriginalBoqVds on a.ItemO equals b.ItemO
                                select b).ToList();
 
-                var maxseq = _costDbcontext.TblBoqVds.Max(x => x.BoqSeq);
+                //var maxseq = _costDbcontext.TblBoqVds.Max(x => x.BoqSeq);
+                var maxseq = (from b in _costDbcontext.TblBoqVds
+                             join o in _costDbcontext.TblOriginalBoqVds on b.BoqItem equals o.ItemO
+                             select b.BoqSeq).Max();
 
                 if (lstBoqo != null)
                 {

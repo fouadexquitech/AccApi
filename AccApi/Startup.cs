@@ -43,6 +43,8 @@ namespace AccApi
             services.AddDbContext<PolicyDbContext>(opts => opts.UseSqlServer(Configuration.GetConnectionString("PolicyConnection")));
 
             services.AddSingleton<GlobalLists>();
+            services.AddSingleton<VendanCountries>();
+            services.AddHostedService<DbWarmupService>();
 
             services.AddTransient<ISearchRepository, SearchRepository>();
             services.AddTransient<IPackageRepository, PackageRepository>();
@@ -54,6 +56,11 @@ namespace AccApi
             services.AddTransient<IConditionsRepository, ConditionsRepository>();
             services.AddTransient<IComparisonGroupRepository, ComparisonGroupRepository>();
             services.AddTransient<ICurrencyConverterRepository, CurrencyConverterRepository>();
+            services.AddTransient<IDashboardRepository, DashboardRepository>();
+
+            // AI Vendan Agent (Claude) – read-only tools + chat service
+            services.AddTransient<IAiAgentToolsRepository, AiAgentToolsRepository>();
+            services.AddTransient<IAiAgentService, AiAgentService>();
             services.AddAutoMapper(typeof(AutoMapperProfile).Assembly);
 
             services.AddSwaggerGen(c =>

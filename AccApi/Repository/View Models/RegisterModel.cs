@@ -9,9 +9,8 @@ namespace AccApi.Repository.View_Models
 
         [DataType(DataType.EmailAddress)]
         public string Email { get; set; }
-
         public int SupplierId { get; set; }
-
         public bool LockoutEnabled { get; set; }
+        public string ProcEngEmail { get; set; }
     }
 }

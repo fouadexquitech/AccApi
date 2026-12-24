@@ -18,16 +18,18 @@ namespace AccApi.Repository.Managers
         private readonly PolicyDbContext _pdbcontext;
         private readonly AccDbContext _dbcontext;
         private GlobalLists _globalLists;
+        private readonly VendanCountries _vendanCountries;
         public IConfiguration Configuration { get; }
 
         private static PolicyDbContext pdb;
         private static PolicyDbContext _tsdbcontext;
         //private static AccDbContext costDB;
 
-        public LogonRepository (MasterDbContext mdbcontext, PolicyDbContext pdbcontext, AccDbContext dbcontext,IConfiguration configuration, GlobalLists globalLists)
+        public LogonRepository (MasterDbContext mdbcontext, PolicyDbContext pdbcontext, AccDbContext dbcontext,IConfiguration configuration, GlobalLists globalLists, VendanCountries vendanCountries)
         {
             _mdbcontext = mdbcontext;
             _globalLists = globalLists;
+            _vendanCountries = vendanCountries;
             _pdbcontext = new PolicyDbContext(_globalLists.GetTimeSheetDbconnectionString());     
             _dbcontext = new AccDbContext(_globalLists.GetAccDbconnectionString());
             Configuration = configuration;
@@ -35,20 +37,17 @@ namespace AccApi.Repository.Managers
 
         public List<ProjectCountries> GetProjectCountries()
         {
-            var result = (from b in _mdbcontext.TblDataBases
-                         where b.DbActive == 1 && b.DbLocation !="" orderby b.DbLocation
-                          select new ProjectCountries
-                         {
-                            dbSeq = b.DbSeq,
-                            dbActive = b.DbActive,
-                            dbLocation = b.DbLocation,
-                            dbServer = b.DbServer,
-                            dbUserId = b.DbUserId,
-                            dbPass = b.DbPass,
-                            dbName=b.DbName,
-                            dbDescription=b.DbDescription
-                        }).ToList();
-            return result;
+            var countries = _mdbcontext.TblDataBases
+                .Where(b => b.DbActive == 1 && b.DbLocation != "")
+                .OrderBy(b => b.DbLocation)
+                .Select(b => new { b.DbSeq, b.DbLocation, b.DbConnection }).ToList();
+
+            // show only the countries where Vendan is applied
+            var applied = _vendanCountries.GetApplied(countries.Select(c => ((int)c.DbSeq, c.DbConnection)));
+
+            // this goes to the browser before login: never add server, user or password here
+            return countries.Where(c => applied.Contains((int)c.DbSeq))
+                .Select(c => new ProjectCountries { dbSeq = c.DbSeq, dbLocation = c.DbLocation }).ToList();
         }
 
         public List<Project> GetProjects(int dbSeq)
@@ -114,9 +113,11 @@ namespace AccApi.Repository.Managers
         }
 
         //fouad
-        public User GetLogin(string username, string pass, int projSeq)
+        public LoginResponse GetLogin(string username, string pass, int projSeq)
         {
             //usr = checkCredentials(user, pass);
+            LoginResponse resp =new LoginResponse();
+
             _tsdbcontext = new PolicyDbContext(_globalLists.GetTimeSheetDbconnectionString());
             var result = _tsdbcontext.TblUsers.Where(x => x.UsrId == username && x.UsrPwd == pass).FirstOrDefault();
 
@@ -124,28 +125,45 @@ namespace AccApi.Repository.Managers
             if (result != null) {
                 usr.UsrId = result.UsrId;
                 usr.UsrDesc = result.UsrDesc;
-                usr.UsrPwd = result.UsrPwd;
                 usr.UsrAdmin = result.UsrAdmin;
                 usr.UsrEmail = result.UsrEmail;
                 usr.UsrEmailSignature = result.EmailSignature;
-            }   
+            }
             else
             {
-                usr = null;
-                return usr;
+                resp.Success = false;
+                resp.User = null;
+                resp.Message = "Invalid Credential";
+
+                return resp;
+            }
+
+            string trimmedEmail = result.UsrEmail?.Trim() ?? "";
+            bool isValidEmail = !string.IsNullOrWhiteSpace(trimmedEmail) &&
+                                System.Text.RegularExpressions.Regex.IsMatch(trimmedEmail,
+                                    @"^[^@\s]+@[^@\s]+\.[^@\s]+$");
+            if (!isValidEmail)
+            {
+                resp.Success = false;
+                resp.User = null;
+                resp.Message = "Your email address is missing or invalid. Please contact your system administrator in the IT Development section.";
+                return resp;
             }
 
             bool isAdmin = (bool)(usr.UsrAdmin==null ? false : usr.UsrAdmin);
             if (!isAdmin)
             {
-                var accAllProjects = _tsdbcontext.TblPermGrpUsrs.Where(x => x.PrmUser == username && x.PrmFuncId == "AccessAllProjects" && x.MinOfprmRead == 1).FirstOrDefault();
+                var accAllProjects = _tsdbcontext.TblPermissions.Where(x => x.PrmGrpUsrId == username && x.PrmFuncId == "AccessAllProjects" && x.PrmRead == 1).FirstOrDefault();
                 if (accAllProjects == null)
                 {
                     var query = _tsdbcontext.TblUsersProjects.Where(x => x.UpUserId == username && x.UpProject == projSeq).FirstOrDefault();
                     if (query == null)
                     {
-                        usr = null;
-                        return usr;
+                        resp.Success = false;
+                        resp.User = null;
+                        resp.Message = "You have no permission to access this Project.";
+
+                        return resp;
                     }
                 }
                 //if (!checkAccessProject(username, projSeq))
@@ -158,8 +176,30 @@ namespace AccApi.Repository.Managers
             string connString = connectToProject(projSeq);
 
             if (connString=="")
-                usr = null; 
-            
+            { 
+                resp.Success = false;
+                resp.User = null;
+                resp.Message = "Connection error";
+
+                return resp;
+            }
+
+            // Vendan must be activated from Estimation for this project
+            // (select 1 from tblParameters where isnull(readyVenDan,0) = 0)
+            using (var costContext = new AccDbContext(connString))
+            {
+                bool notReady = costContext.TblParameters.Any(x => (x.ReadyVenDan ?? 0) == 0);
+                if (notReady)
+                {
+                    resp.Success = false;
+                    resp.User = null;
+                    resp.VendanNotReady = true;
+                    resp.Message = "Vendan is not ready for this project, please activate from Estimation.";
+
+                    return resp;
+                }
+            }
+
             if (usr != null)
             {
                 var prj = _tsdbcontext.Tblprojects.Where(x => x.Seq == projSeq).FirstOrDefault();
@@ -169,9 +209,14 @@ namespace AccApi.Repository.Managers
                   usr.usrLoggedConnString = connString;
                   usr.usrLoggedCostDB = prj.PrjCostDatabase;
                   usr.usrLoggedTSConnString = _globalLists.GetTimeSheetDbconnectionString();
-                } 
+                }
+
+                resp.Success = true;
+                resp.User = usr;
+                resp.Message = "";
             }
-            return usr;
+
+            return resp;
         }
 
         private string  connectToProject(int projSeq)
@@ -230,7 +275,6 @@ namespace AccApi.Repository.Managers
                         select new User
                         {UsrId=u.UsrId,
                             UsrDesc=u.UsrDesc,
-                            UsrPwd=u.UsrPwd,
                             UsrAdmin=u.UsrAdmin,
                             UsrEmail=u.UsrEmail,
                             UsrEmailSignature=u.EmailSignature
@@ -250,7 +294,6 @@ namespace AccApi.Repository.Managers
                          {
                              UsrId = (u.UsrId == null) ? "" : u.UsrId,
                              UsrDesc = (u.UsrDesc == null) ? "" : u.UsrDesc,
-                             UsrPwd = (u.UsrPwd == null) ? "" : u.UsrPwd,
                              UsrAdmin = (u.UsrAdmin == null) ? false : u.UsrAdmin,
                              UsrEmail = (u.UsrEmail == null) ? "" : u.UsrEmail,
                              UsrEmailSignature = (u.EmailSignature == null) ? "" : u.EmailSignature
@@ -273,7 +316,7 @@ namespace AccApi.Repository.Managers
             return query.FirstOrDefault() != null;
         }
 
-        public List<EmailTemplate> GetSuppliersEmailTemplate(string Lang,int packId  ,string projName,string revExpiryDate)
+        public List<EmailTemplate> GetSuppliersEmailTemplate(string Lang,int packId  ,string projName,string revExpiryDate, string userName = "")
         {
             var pack = _mdbcontext.TblPackages.Where(x => x.PkgeId == packId).FirstOrDefault();
 
@@ -282,7 +325,7 @@ namespace AccApi.Repository.Managers
                  PackageName = pack.PkgeName;
 
             var result = (from b in _mdbcontext.TblEmailTemplates
-                         where (Lang == null || b.EtLang == Lang) 
+                         where (Lang == null || b.EtLang == Lang)
                          select new EmailTemplate
                          {
                              EtSeq=b.EtSeq,
@@ -290,8 +333,15 @@ namespace AccApi.Repository.Managers
                              EtLang=b.EtLang
                          }).ToList();
             //return result.FirstOrDefault();
-            
+
             string projectCountry = _pdbcontext.Tblprojects.Where(x => x.PrjName == projName).Select(p => p.PrjCountry).FirstOrDefault();
+
+            string senderEmail = "";
+            if (!string.IsNullOrWhiteSpace(userName))
+            {
+                var user = GetUser(userName);
+                senderEmail = user?.UsrEmail ?? "";
+            }
 
             foreach (var tmp in result)
             {
@@ -301,8 +351,11 @@ namespace AccApi.Repository.Managers
 
                 if (revExpiryDate!="" && revExpiryDate != null)
                 tmp.EtContent = tmp.EtContent.Replace("expiryDate", DateTime.Parse(revExpiryDate.ToString()).ToString("dd-MM-yyyy"));
+
+                if (!string.IsNullOrWhiteSpace(senderEmail))
+                    tmp.EtContent = tmp.EtContent.Replace("senderEmail", senderEmail);
             }
-    
+
             return result;
         }
 
