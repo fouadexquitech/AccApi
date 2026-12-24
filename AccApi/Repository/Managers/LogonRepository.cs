@@ -18,18 +18,16 @@ namespace AccApi.Repository.Managers
         private readonly PolicyDbContext _pdbcontext;
         private readonly AccDbContext _dbcontext;
         private GlobalLists _globalLists;
-        private readonly VendanCountries _vendanCountries;
         public IConfiguration Configuration { get; }
 
         private static PolicyDbContext pdb;
         private static PolicyDbContext _tsdbcontext;
         //private static AccDbContext costDB;
 
-        public LogonRepository (MasterDbContext mdbcontext, PolicyDbContext pdbcontext, AccDbContext dbcontext,IConfiguration configuration, GlobalLists globalLists, VendanCountries vendanCountries)
+        public LogonRepository (MasterDbContext mdbcontext, PolicyDbContext pdbcontext, AccDbContext dbcontext,IConfiguration configuration, GlobalLists globalLists)
         {
             _mdbcontext = mdbcontext;
             _globalLists = globalLists;
-            _vendanCountries = vendanCountries;
             _pdbcontext = new PolicyDbContext(_globalLists.GetTimeSheetDbconnectionString());     
             _dbcontext = new AccDbContext(_globalLists.GetAccDbconnectionString());
             Configuration = configuration;
@@ -37,17 +35,12 @@ namespace AccApi.Repository.Managers
 
         public List<ProjectCountries> GetProjectCountries()
         {
-            var countries = _mdbcontext.TblDataBases
-                .Where(b => b.DbActive == 1 && b.DbLocation != "")
-                .OrderBy(b => b.DbLocation)
-                .Select(b => new { b.DbSeq, b.DbLocation, b.DbConnection }).ToList();
-
-            // show only the countries where Vendan is applied
-            var applied = _vendanCountries.GetApplied(countries.Select(c => ((int)c.DbSeq, c.DbConnection)));
-
+            // countries are switched on/off for Vendan in MasterProjects: tblDataBases.dbVenDan (1 = show)
             // this goes to the browser before login: never add server, user or password here
-            return countries.Where(c => applied.Contains((int)c.DbSeq))
-                .Select(c => new ProjectCountries { dbSeq = c.DbSeq, dbLocation = c.DbLocation }).ToList();
+            return _mdbcontext.TblDataBases
+                .Where(b => b.DbActive == 1 && b.DbVenDan == "1" && b.DbLocation != "")
+                .OrderBy(b => b.DbLocation)
+                .Select(b => new ProjectCountries { dbSeq = b.DbSeq, dbLocation = b.DbLocation }).ToList();
         }
 
         public List<Project> GetProjects(int dbSeq)

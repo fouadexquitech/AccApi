@@ -57,5 +57,8 @@ namespace AccApi.Repository.Models.MasterModels
         [Column("dbWebPortal")]
         [StringLength(50)]
         public string DbWebPortal { get; set; }
+        [Column("dbVenDan")]
+        [StringLength(50)]
+        public string DbVenDan { get; set; }
     }
 }

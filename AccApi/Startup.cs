@@ -43,7 +43,6 @@ namespace AccApi
             services.AddDbContext<PolicyDbContext>(opts => opts.UseSqlServer(Configuration.GetConnectionString("PolicyConnection")));
 
             services.AddSingleton<GlobalLists>();
-            services.AddSingleton<VendanCountries>();
             services.AddHostedService<DbWarmupService>();
 
             services.AddTransient<ISearchRepository, SearchRepository>();

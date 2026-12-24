@@ -17,13 +17,11 @@ namespace AccApi.Repository
     {
         private readonly IConfiguration _configuration;
         private readonly ILogger<DbWarmupService> _logger;
-        private readonly VendanCountries _vendanCountries;
 
-        public DbWarmupService(IConfiguration configuration, ILogger<DbWarmupService> logger, VendanCountries vendanCountries)
+        public DbWarmupService(IConfiguration configuration, ILogger<DbWarmupService> logger)
         {
             _configuration = configuration;
             _logger = logger;
-            _vendanCountries = vendanCountries;
         }
 
         protected override Task ExecuteAsync(CancellationToken stoppingToken)
@@ -35,9 +33,7 @@ namespace AccApi.Repository
                     var options = new DbContextOptionsBuilder<MasterDbContext>()
                         .UseSqlServer(_configuration.GetConnectionString("MasterConnection")).Options;
                     using var db = new MasterDbContext(options);
-                    var countries = db.TblDataBases.Where(x => x.DbActive == 1 && x.DbLocation != "")
-                        .Select(x => new { x.DbSeq, x.DbConnection }).ToList();
-                    _vendanCountries.GetApplied(countries.Select(x => ((int)x.DbSeq, x.DbConnection)));
+                    db.TblDataBases.Select(x => x.DbSeq).FirstOrDefault();
                 });
                 // models only: these databases depend on the country / project the user selects
                 Run("TimeSheet", () =>
