@@ -49,6 +49,8 @@ namespace AccApi.Repository.View_Models
         public string ResourceDescription { get; set; }
         public string C_Description { get; set; }
         public bool IsCalculatedPrice { get; set; } = false;
+        // Supplier(s) whose price was used when IsCalculatedPrice = true (highest Final U.P.)
+        public string CalculatedFromSupplier { get; set; }
     }
 
     public class LiveExchange

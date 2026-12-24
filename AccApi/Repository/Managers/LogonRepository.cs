@@ -18,16 +18,18 @@ namespace AccApi.Repository.Managers
         private readonly PolicyDbContext _pdbcontext;
         private readonly AccDbContext _dbcontext;
         private GlobalLists _globalLists;
+        private readonly VendanCountries _vendanCountries;
         public IConfiguration Configuration { get; }
 
         private static PolicyDbContext pdb;
         private static PolicyDbContext _tsdbcontext;
         //private static AccDbContext costDB;
 
-        public LogonRepository (MasterDbContext mdbcontext, PolicyDbContext pdbcontext, AccDbContext dbcontext,IConfiguration configuration, GlobalLists globalLists)
+        public LogonRepository (MasterDbContext mdbcontext, PolicyDbContext pdbcontext, AccDbContext dbcontext,IConfiguration configuration, GlobalLists globalLists, VendanCountries vendanCountries)
         {
             _mdbcontext = mdbcontext;
             _globalLists = globalLists;
+            _vendanCountries = vendanCountries;
             _pdbcontext = new PolicyDbContext(_globalLists.GetTimeSheetDbconnectionString());     
             _dbcontext = new AccDbContext(_globalLists.GetAccDbconnectionString());
             Configuration = configuration;
@@ -35,20 +37,17 @@ namespace AccApi.Repository.Managers
 
         public List<ProjectCountries> GetProjectCountries()
         {
-            var result = (from b in _mdbcontext.TblDataBases
-                         where b.DbActive == 1 && b.DbLocation !="" orderby b.DbLocation
-                          select new ProjectCountries
-                         {
-                            dbSeq = b.DbSeq,
-                            dbActive = b.DbActive,
-                            dbLocation = b.DbLocation,
-                            dbServer = b.DbServer,
-                            dbUserId = b.DbUserId,
-                            dbPass = b.DbPass,
-                            dbName=b.DbName,
-                            dbDescription=b.DbDescription
-                        }).ToList();
-            return result;
+            var countries = _mdbcontext.TblDataBases
+                .Where(b => b.DbActive == 1 && b.DbLocation != "")
+                .OrderBy(b => b.DbLocation)
+                .Select(b => new { b.DbSeq, b.DbLocation, b.DbConnection }).ToList();
+
+            // show only the countries where Vendan is applied
+            var applied = _vendanCountries.GetApplied(countries.Select(c => ((int)c.DbSeq, c.DbConnection)));
+
+            // this goes to the browser before login: never add server, user or password here
+            return countries.Where(c => applied.Contains((int)c.DbSeq))
+                .Select(c => new ProjectCountries { dbSeq = c.DbSeq, dbLocation = c.DbLocation }).ToList();
         }
 
         public List<Project> GetProjects(int dbSeq)
@@ -126,7 +125,6 @@ namespace AccApi.Repository.Managers
             if (result != null) {
                 usr.UsrId = result.UsrId;
                 usr.UsrDesc = result.UsrDesc;
-                usr.UsrPwd = result.UsrPwd;
                 usr.UsrAdmin = result.UsrAdmin;
                 usr.UsrEmail = result.UsrEmail;
                 usr.UsrEmailSignature = result.EmailSignature;
@@ -184,6 +182,22 @@ namespace AccApi.Repository.Managers
                 resp.Message = "Connection error";
 
                 return resp;
+            }
+
+            // Vendan must be activated from Estimation for this project
+            // (select 1 from tblParameters where isnull(readyVenDan,0) = 0)
+            using (var costContext = new AccDbContext(connString))
+            {
+                bool notReady = costContext.TblParameters.Any(x => (x.ReadyVenDan ?? 0) == 0);
+                if (notReady)
+                {
+                    resp.Success = false;
+                    resp.User = null;
+                    resp.VendanNotReady = true;
+                    resp.Message = "Vendan is not ready for this project, please activate from Estimation.";
+
+                    return resp;
+                }
             }
 
             if (usr != null)
@@ -261,7 +275,6 @@ namespace AccApi.Repository.Managers
                         select new User
                         {UsrId=u.UsrId,
                             UsrDesc=u.UsrDesc,
-                            UsrPwd=u.UsrPwd,
                             UsrAdmin=u.UsrAdmin,
                             UsrEmail=u.UsrEmail,
                             UsrEmailSignature=u.EmailSignature
@@ -281,7 +294,6 @@ namespace AccApi.Repository.Managers
                          {
                              UsrId = (u.UsrId == null) ? "" : u.UsrId,
                              UsrDesc = (u.UsrDesc == null) ? "" : u.UsrDesc,
-                             UsrPwd = (u.UsrPwd == null) ? "" : u.UsrPwd,
                              UsrAdmin = (u.UsrAdmin == null) ? false : u.UsrAdmin,
                              UsrEmail = (u.UsrEmail == null) ? "" : u.UsrEmail,
                              UsrEmailSignature = (u.EmailSignature == null) ? "" : u.EmailSignature

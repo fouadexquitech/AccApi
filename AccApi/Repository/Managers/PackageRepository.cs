@@ -613,10 +613,12 @@ namespace AccApi.Repository.Managers
 
 
             if (input.BOQDiv.Length > 0) condQuery = condQuery.Where(w => input.BOQDiv.Contains(w.SectionO));
-            if (!string.IsNullOrEmpty(input.BOQItem)) condQuery = condQuery.Where(w => w.ItemO.ToLower().Contains(input.BOQItem.ToLower()));
+            if (!string.IsNullOrWhiteSpace(input.BOQItem)) condQuery = condQuery.Where(w => (w.ItemO ?? "").ToLower().Contains(input.BOQItem.Trim().ToLower()));
             if (!string.IsNullOrEmpty(input.BOQDesc)) condQuery = condQuery.Where(w => w.DescriptionO.ToLower().Contains(input.BOQDesc.ToLower()));
             if (!string.IsNullOrEmpty(input.SheetDesc)) condQuery = condQuery.Where(w => w.ObSheetDesc == input.SheetDesc);
-            if (!string.IsNullOrEmpty(input.FromRow) && !string.IsNullOrEmpty(input.ToRow)) condQuery = condQuery.Where(w => w.RowNumber >= int.Parse(input.FromRow) && w.RowNumber <= int.Parse(input.ToRow));
+            // From Row / To Row each apply on their own (same as sp_GetOriginalBoqList)
+            if (int.TryParse(input.FromRow, out var fromRow) && fromRow > 0) condQuery = condQuery.Where(w => w.RowNumber >= fromRow);
+            if (int.TryParse(input.ToRow, out var toRow) && toRow > 0) condQuery = condQuery.Where(w => w.RowNumber <= toRow);
             //if (input.Package > 0) condQuery = condQuery.Where(w => input.Package.ToString().Contains(w.BoqScope.ToString())); //condQuery = condQuery.Where(w => w.Scope == input.Package || w.BoqScope == input.Package);
             if (input.RESDiv.Length > 0) condQuery = condQuery.Where(w => input.RESDiv.Contains(w.BoqDiv));
             if (input.RESType.Length > 0) condQuery = condQuery.Where(w => input.RESType.Contains(w.BoqCtg));
@@ -674,7 +676,16 @@ namespace AccApi.Repository.Managers
             var packList = (from b in _mdbcontext.TblPackages
                             select b).ToList();
 
-            IEnumerable<BoqModel> condQuery = (from o in _costDbcontext.TblOriginalBoqVds
+            // BOQ-item filters that sp_GetOriginalBoqList applies but this method used to skip
+            // (BOQ SN, Level 5, Level 6). Applied in SQL before the join so "Select All" returns
+            // only the resources of the BOQ items shown in the filtered grid.
+            var origQuery = _costDbcontext.TblOriginalBoqVds.AsQueryable();
+            var boqSn = (input.BOQRefNumber ?? "").Trim();
+            if (boqSn != "") origQuery = origQuery.Where(o => o.RefNumber != null && o.RefNumber.Contains(boqSn));
+            if (input.boqLevel5 != null && input.boqLevel5.Length > 0) origQuery = origQuery.Where(o => input.boqLevel5.Contains(o.L5 ?? ""));
+            if (input.boqLevel6 != null && input.boqLevel6.Length > 0) origQuery = origQuery.Where(o => input.boqLevel6.Contains(o.L6 ?? ""));
+
+            IEnumerable<BoqModel> condQuery = (from o in origQuery
                                                join b in _costDbcontext.TblBoqVds on o.ItemO equals b.BoqItem
                                                join r in _costDbcontext.TblResources on b.BoqResSeq equals r.ResSeq
                                                // LEFT JOIN tblVoDtlBkd
@@ -718,10 +729,12 @@ namespace AccApi.Repository.Managers
                                                });
 
             if (input.BOQDiv.Length > 0) condQuery = condQuery.Where(w => input.BOQDiv.Contains(w.SectionO));
-            if (!string.IsNullOrEmpty(input.BOQItem)) condQuery = condQuery.Where(w => w.ItemO.ToLower().Contains(input.BOQItem.ToLower()));
+            if (!string.IsNullOrWhiteSpace(input.BOQItem)) condQuery = condQuery.Where(w => (w.ItemO ?? "").ToLower().Contains(input.BOQItem.Trim().ToLower()));
             if (!string.IsNullOrEmpty(input.BOQDesc)) condQuery = condQuery.Where(w => w.DescriptionO.ToLower().Contains(input.BOQDesc.ToLower()));
             if (!string.IsNullOrEmpty(input.SheetDesc)) condQuery = condQuery.Where(w => w.ObSheetDesc == input.SheetDesc);
-            if (!string.IsNullOrEmpty(input.FromRow) && !string.IsNullOrEmpty(input.ToRow)) condQuery = condQuery.Where(w => w.RowNumber >= int.Parse(input.FromRow) && w.RowNumber <= int.Parse(input.ToRow));
+            // From Row / To Row each apply on their own (same as sp_GetOriginalBoqList)
+            if (int.TryParse(input.FromRow, out var fromRow) && fromRow > 0) condQuery = condQuery.Where(w => w.RowNumber >= fromRow);
+            if (int.TryParse(input.ToRow, out var toRow) && toRow > 0) condQuery = condQuery.Where(w => w.RowNumber <= toRow);
             //if (input.Package > 0) condQuery = condQuery.Where(w => input.Package.ToString().Contains(w.BoqScope.ToString()));//condQuery.Where(w => w.Scope == input.Package || w.BoqScope == input.Package);
             if (input.RESDiv.Length > 0) condQuery = condQuery.Where(w => input.RESDiv.Contains(w.BoqDiv));
             if (input.RESType.Length > 0) condQuery = condQuery.Where(w => input.RESType.Contains(w.BoqCtg));
@@ -734,7 +747,12 @@ namespace AccApi.Repository.Managers
             if (input.boqLevel4.Length > 0) condQuery = condQuery.Where(w => input.boqLevel4.Contains(w.L4));
             if (!string.IsNullOrEmpty(input.obTradeDesc)) condQuery = condQuery.Where(w => w.ObTradeDesc.ToLower().Contains(input.obTradeDesc.ToLower()));
             if (input.boqResourceSeq.Length > 0) condQuery = condQuery.Where(w => input.boqResourceSeq.Contains(w.BoqResSeq));
-            if (input.voItems > 0) condQuery = condQuery.Where(w => w.BoqSeq>0);
+            // same as sp_GetOriginalBoqList: 1 = VO items only, 2 = non-VO items only
+            if (input.voItems == 1) condQuery = condQuery.Where(w => w.boqVoSeq > 0);
+            if (input.voItems == 2) condQuery = condQuery.Where(w => (w.boqVoSeq ?? 0) == 0);
+            // same as sp_GetOriginalBoqList @isItemsAssigned
+            if (input.isItemsAssigned == 1) condQuery = condQuery.Where(w => w.BoqScope > 0);
+            if (input.isItemsAssigned == 2) condQuery = condQuery.Where(w => w.BoqScope == null || w.BoqScope == 0);
 
             switch (input.isRessourcesAssigned)
             {
@@ -860,6 +878,35 @@ namespace AccApi.Repository.Managers
         {
             AccDbContext _costDbcontext = new AccDbContext(CostConn);
 
+            // PERF: every query below starts "from cur in curList" (an in-memory list), so the joins run
+            // in .NET and each joined DbSet used to be downloaded WHOLE (tblRevisionDetails,
+            // tblOriginalBoq_vd, ...) — per supplier. On big projects this never finished.
+            // Load only this package's current-revision rows once; the queries keep the same logic
+            // (all of them already filter on SpPackageId == pckgID && PrRevNo == 0).
+            var pkSupplierPackages = _costDbcontext.TblSupplierPackages.AsNoTracking()
+                .Where(a => a.SpPackageId == pckgID).ToList();
+            var pkSpIds = pkSupplierPackages.Select(a => a.SpPackSuppId).Distinct().ToList();
+            var pkRevisions = _costDbcontext.TblSupplierPackageRevisions.AsNoTracking()
+                .Where(b => b.PrPackSuppId != null && pkSpIds.Contains(b.PrPackSuppId.Value) && b.PrRevNo == 0).ToList();
+            var pkRevIds = pkRevisions.Select(b => b.PrRevId).Distinct().ToList();
+            var pkRevisionDetails = _costDbcontext.TblRevisionDetails.AsNoTracking()
+                .Where(c => pkRevIds.Contains(c.RdRevisionId)).ToList();
+            var pkRevisionFields = _costDbcontext.TblRevisionFields.AsNoTracking()
+                .Where(f => pkRevIds.Contains(f.RevisionId)).ToList();
+            var pkItemCodes = pkRevisionDetails.Select(c => c.RdBoqItem)
+                .Concat(pkRevisionDetails.Select(c => c.ParentItemO))
+                .Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
+            var pkOriginalBoq = new List<TblOriginalBoqVd>();
+            for (int i = 0; i < pkItemCodes.Count; i += 2000)   // chunked IN (...) lists
+            {
+                var chunk = pkItemCodes.Skip(i).Take(2000).ToList();
+                pkOriginalBoq.AddRange(_costDbcontext.TblOriginalBoqVds.AsNoTracking().Where(o => chunk.Contains(o.ItemO)).ToList());
+            }
+            var pkNewItemIds = pkRevisionDetails.Where(c => c.NewItemId != null).Select(c => c.NewItemId.Value).Distinct().ToList();
+            var pkNewItems = _costDbcontext.NewItems.AsNoTracking().Where(i => pkNewItemIds.Contains(i.Id)).ToList();
+            var pkNewItemResIds = pkRevisionDetails.Where(c => c.NewItemResourceId != null).Select(c => c.NewItemResourceId.Value).Distinct().ToList();
+            var pkNewItemResources = _costDbcontext.NewItemResources.AsNoTracking().Where(r => pkNewItemResIds.Contains(r.Id)).ToList();
+
             //AccDbContext _costDbcontext = new AccDbContext(_globalLists.GetAccDbconnectionString());
 
             //get Exchange Rate Now
@@ -867,8 +914,8 @@ namespace AccApi.Repository.Managers
                            select b).ToList();
 
             var usedCur = from cur in curList
-                          join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                          join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                          join b in pkRevisions on cur.CurId equals b.PrCurrency
+                          join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
                           where (a.SpPackageId == pckgID && b.PrRevNo == 0)
                           group cur by cur.CurCode into g
                           select new LiveExchange
@@ -891,8 +938,8 @@ namespace AccApi.Repository.Managers
                            select b).ToList();
 
             var supplierPackageRev = (from sup in supList
-                                      join b in _costDbcontext.TblSupplierPackages on sup.SupCode equals b.SpSupplierId
-                                      join rev in _costDbcontext.TblSupplierPackageRevisions on b.SpPackSuppId equals rev.PrPackSuppId
+                                      join b in pkSupplierPackages on sup.SupCode equals b.SpSupplierId
+                                      join rev in pkRevisions on b.SpPackSuppId equals rev.PrPackSuppId
                                       where (b.SpPackageId == pckgID && rev.PrRevNo == 0)
                                       select new PackageSuppliersPrice
                                       {
@@ -932,10 +979,10 @@ namespace AccApi.Repository.Managers
                             if (byboq == 1)
                             {
                                 revDtlQry = (from cur in curList
-                                             join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                             join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                             join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                             join o in _costDbcontext.TblOriginalBoqVds on c.RdBoqItem equals o.ItemO
+                                             join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                             join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                             join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                             join o in pkOriginalBoq on c.RdBoqItem equals o.ItemO
                                              join sup in supList on a.SpSupplierId equals sup.SupCode
                                              where (a.SpPackageId == pckgID && b.PrRevNo == 0 && (c.IsNew == false || c.IsNew == null)
                                              && (c.IsAlternative == false || c.IsAlternative == null))
@@ -974,10 +1021,10 @@ namespace AccApi.Repository.Managers
 
 
                                 var revDtlQryNew = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join itm in _costDbcontext.NewItems on c.NewItemId equals itm.Id
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join itm in pkNewItems on c.NewItemId equals itm.Id
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsNew == true)
                                                     select new RevisionDetails
@@ -1004,10 +1051,10 @@ namespace AccApi.Repository.Managers
                                                     }).ToList();
 
                                 var revDtlQryAlt = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join o in _costDbcontext.TblOriginalBoqVds on c.ParentItemO equals o.ItemO
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join o in pkOriginalBoq on c.ParentItemO equals o.ItemO
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsAlternative == true && c.UnitPriceAfterDiscount > 0)
                                                     select new RevisionDetails
@@ -1044,12 +1091,12 @@ namespace AccApi.Repository.Managers
                             else
                             {
                                 revDtlQry = (from cur in curList
-                                             join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                             join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                             join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                             join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                             join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                             join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
                                              //join d in _costDbcontext.TblBoqVds on c.RdResourceSeq equals d.BoqResSeq
                                              //join e in _costDbcontext.TblResources on d.BoqResSeq equals e.ResSeq
-                                             //join o in _costDbcontext.TblOriginalBoqVds on d.BoqItem equals o.ItemO
+                                             //join o in pkOriginalBoq on d.BoqItem equals o.ItemO
                                              join sup in supList on a.SpSupplierId equals sup.SupCode
                                              where (a.SpPackageId == pckgID && b.PrRevNo == 0 &&
                                              (c.IsNew == false || c.IsNew == null) && (c.IsAlternative == false || c.IsAlternative == null))
@@ -1103,11 +1150,11 @@ namespace AccApi.Repository.Managers
                                 if (!string.IsNullOrEmpty(input.RESDesc)) revDtlQry = revDtlQry.Where(w => w.ResDescription.ToLower().Contains(input.RESDesc.ToLower()));
 
                                 var revDtlQryNew = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join i in _costDbcontext.NewItems on c.NewItemId equals i.Id
-                                                    join newr in _costDbcontext.NewItemResources on c.NewItemResourceId equals newr.Id
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join i in pkNewItems on c.NewItemId equals i.Id
+                                                    join newr in pkNewItemResources on c.NewItemResourceId equals newr.Id
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsNew == true)
                                                     select new RevisionDetails
@@ -1150,9 +1197,9 @@ namespace AccApi.Repository.Managers
 
 
                                 var revDtlQryAlt = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
                                                     //join d in _costDbcontext.TblBoqVds on c.ParentResourceId equals d.BoqSeq
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsAlternative == true && c.UnitPriceAfterDiscount > 0)
                                                     select new RevisionDetails
@@ -1230,10 +1277,10 @@ namespace AccApi.Repository.Managers
                             if (byboq == 1)
                             {
                                 revDtlQry = (from cur in curList
-                                             join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                             join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                             join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                             join o in _costDbcontext.TblOriginalBoqVds on c.RdBoqItem equals o.ItemO
+                                             join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                             join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                             join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                             join o in pkOriginalBoq on c.RdBoqItem equals o.ItemO
                                              join sup in supList on a.SpSupplierId equals sup.SupCode
                                              where (a.SpPackageId == pckgID && b.PrRevNo == 0 && a.SpSupplierId == item.SupplierId)
                                              select new RevisionDetails
@@ -1272,10 +1319,10 @@ namespace AccApi.Repository.Managers
 
 
                                 var revDtlQryNew = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join itm in _costDbcontext.NewItems on c.NewItemId equals itm.Id
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join itm in pkNewItems on c.NewItemId equals itm.Id
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsNew == true)
                                                     select new RevisionDetails
@@ -1302,10 +1349,10 @@ namespace AccApi.Repository.Managers
                                                     }).ToList();
 
                                 var revDtlQryAlt = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join o in _costDbcontext.TblOriginalBoqVds on c.ParentItemO equals o.ItemO
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join o in pkOriginalBoq on c.ParentItemO equals o.ItemO
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsAlternative == true)
                                                     select new RevisionDetails
@@ -1341,11 +1388,11 @@ namespace AccApi.Repository.Managers
                             else
                             {
                                 revDtlQry = (from cur in curList
-                                             join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                             join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                             join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                             join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                             join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                             join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
                                              //join d in _costDbcontext.TblBoqVds on c.RdResourceSeq equals d.BoqResSeq
-                                             //join o in _costDbcontext.TblOriginalBoqVds on d.BoqItem equals o.ItemO
+                                             //join o in pkOriginalBoq on d.BoqItem equals o.ItemO
                                              join sup in supList on a.SpSupplierId equals sup.SupCode
                                              where (a.SpPackageId == pckgID && b.PrRevNo == 0 && a.SpSupplierId == item.SupplierId
                                              && (c.IsNew == false || c.IsNew == null) && (c.IsAlternative == false || c.IsAlternative == null))
@@ -1399,11 +1446,11 @@ namespace AccApi.Repository.Managers
 
 
                                 var revDtlQryNew = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                                    join i in _costDbcontext.NewItems on c.NewItemId equals i.Id
-                                                    join newr in _costDbcontext.NewItemResources on c.NewItemResourceId equals newr.Id
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join i in pkNewItems on c.NewItemId equals i.Id
+                                                    join newr in pkNewItemResources on c.NewItemResourceId equals newr.Id
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsNew == true)
                                                     select new RevisionDetails
@@ -1444,9 +1491,9 @@ namespace AccApi.Repository.Managers
                                                     }).ToList();
 
                                 var revDtlQryAlt = (from cur in curList
-                                                    join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                                    join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                                    join c in _costDbcontext.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                                                    join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                                    join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                                    join c in pkRevisionDetails on b.PrRevId equals c.RdRevisionId
                                                     //join d in _costDbcontext.TblBoqVds on c.ParentResourceId equals d.BoqSeq
                                                     join sup in supList on a.SpSupplierId equals sup.SupCode
                                                     where (a.SpPackageId == pckgID && b.PrRevNo == 0 && c.IsAlternative == true)
@@ -1497,9 +1544,9 @@ namespace AccApi.Repository.Managers
                             }
 
                             fieldLists = (from cur in curList
-                                          join b in _costDbcontext.TblSupplierPackageRevisions on cur.CurId equals b.PrCurrency
-                                          join a in _costDbcontext.TblSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
-                                          join c in _costDbcontext.TblRevisionFields on b.PrRevId equals c.RevisionId
+                                          join b in pkRevisions on cur.CurId equals b.PrCurrency
+                                          join a in pkSupplierPackages on b.PrPackSuppId equals a.SpPackSuppId
+                                          join c in pkRevisionFields on b.PrRevId equals c.RevisionId
                                           where (a.SpPackageId == pckgID && b.PrRevNo == 0 && a.SpSupplierId == item.SupplierId)
 
                                           select new FieldList

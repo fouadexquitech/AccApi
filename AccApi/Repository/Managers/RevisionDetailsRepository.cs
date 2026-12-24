@@ -4282,6 +4282,8 @@ namespace AccApi.Repository.Managers
                     c.GroupingLevels = levels.Where(x => x.C_Description == c.C_Description).ToList();
                     c.GroupingSupplierC_Prices.Add(new GroupingPackageSupplierPriceModel { SupplierName="Ideal" ,C_Description= c.C_Description, TotalPrice=0 });
 
+                    double totPrice = 0;   // Ideal total of this C (all its levels)
+
                     foreach (var groupingLevel in c.GroupingLevels)
                     {
                         groupingLevel.Items = condQuery
@@ -4317,8 +4319,6 @@ namespace AccApi.Repository.Managers
                             C = (C == "1") ? p.C1 : p.C2
                         }).Where(x => x.LevelName == groupingLevel.LevelName).OrderBy(a => a.ItemO).ToList();
 
-                        double totPrice = 0;
-
                         foreach (var item in groupingLevel.Items)
                         {
                             item.GroupingPackageSuppliersPrices = PackageSupplierPriceRevDetail.Where(x => x.BoqItemO == item.ItemO).OrderBy(x => x.SupplierName).ToList();
@@ -4334,24 +4334,29 @@ namespace AccApi.Repository.Managers
 
                                 if (IdealItem != null)
                                 {
+                                    // Excluded item (Excl. ticked) => no amount for the Ideal supplier
+                                    bool idealExcluded = item.IsExcluded == true || IdealItem.IsExcluded == true;
+                                    double idealTotal = idealExcluded ? 0 :
+                                        ((IdealItemQty?.Qty ?? IdealItem.Qty) * IdealItem.UPriceAfterDiscount * IdealItem.ExchRateNow) ?? 0;
+
                                     item.GroupingPackageSuppliersPrices.Add(new GroupingPackageSupplierPriceModel
                                     {
                                         SupplierId = 0,
                                         SupplierName = "Ideal",
                                         LastRevisionDate = null,
                                         AssignedPercentage = IdealItem.AssignedPercentage,
-                                        AssignedQty = (IdealItem.IsExcluded == true) ? 0 : IdealItem.Qty,
+                                        AssignedQty = idealExcluded ? 0 : IdealItem.Qty,
                                         MissedPrice = IdealItem.MissedPrice,
                                         OriginalCurrencyPrice = IdealItem.OriginalCurrencyPrice,
-                                        Qty = (IdealItem.IsExcluded == true) ? 0 : IdealItemQty.Qty,
+                                        Qty = idealExcluded ? 0 : (IdealItemQty?.Qty ?? IdealItem.Qty),
                                         UnitPrice = IdealItem.UnitPrice,
-                                        TotalPrice = IdealItemQty.Qty * IdealItem.UPriceAfterDiscount * IdealItem.ExchRateNow,
+                                        TotalPrice = idealTotal,
                                         BoqItemO = IdealItem.BoqItemO,
                                         OriginalCurrency = IdealItem.OriginalCurrency,
                                         ExchRate = IdealItem.ExchRate,
                                         ExchRateNow = IdealItem.ExchRateNow,
                                         Discount = IdealItem.Discount,
-                                        UPriceAfterDiscount = (IdealItem.IsExcluded == true) ? 0 : Math.Round((double)(IdealItem.UPriceAfterDiscount), 2),//Math.Round((double)(IdealItem.OriginalCurrencyPrice - (IdealItem.OriginalCurrencyPrice * ((IdealItem.Discount == null) ? 0 : IdealItem.Discount) / 100)), 2)
+                                        UPriceAfterDiscount = idealExcluded ? 0 : Math.Round((double)(IdealItem.UPriceAfterDiscount), 2),//Math.Round((double)(IdealItem.OriginalCurrencyPrice - (IdealItem.OriginalCurrencyPrice * ((IdealItem.Discount == null) ? 0 : IdealItem.Discount) / 100)), 2)
                                         IsAlternative = IdealItem.IsAlternative,
                                         IsNewItem = IdealItem.IsNewItem,
                                         NewItemId = IdealItem.NewItemId,
@@ -4361,14 +4366,14 @@ namespace AccApi.Repository.Managers
                                         C_Description= IdealItem.C_Description
                                     });
 
-                                     totPrice +=(double) ( IdealItem.Qty * IdealItem.UPriceAfterDiscount * IdealItem.ExchRateNow) ;
+                                     totPrice += idealTotal;
                                 }
                             }
                         }
 
-                        //totPrice = (double)groupingLevel.Items.Where(x => x.C_Description == IdealItem.C_Description && x.SupplierName == "Ideal").Sum(x => (double?)x.TotalPrice ?? 0);
-                        c.GroupingSupplierC_Prices.Where(x => x.C_Description == c.C_Description && x.SupplierName == "Ideal").FirstOrDefault().TotalPrice = totPrice;
-                    }                                
+                    }
+
+                    c.GroupingSupplierC_Prices.Where(x => x.C_Description == c.C_Description && x.SupplierName == "Ideal").FirstOrDefault().TotalPrice = totPrice;                                
                 }
             }
 
@@ -4982,6 +4987,17 @@ namespace AccApi.Repository.Managers
 
             List<string> suppliers = new List<string>(); 
 
+            //BOQ SN (tblOriginalBoq_vd.RefNumber) per BOQ item, shown in column B of the export
+            var boqItemCodes = levels.SelectMany(l => l.GroupingLevels).SelectMany(g => g.Items)
+                .Where(i => !string.IsNullOrEmpty(i.ItemO)).Select(i => i.ItemO).Distinct().ToList();
+            var boqRefNumbers = _context.TblOriginalBoqVds
+                .Where(o => boqItemCodes.Contains(o.ItemO))
+                .Select(o => new { o.ItemO, o.RefNumber })
+                .ToList()
+                .GroupBy(o => o.ItemO)
+                .ToDictionary(gr => gr.Key, gr => gr.Select(o => o.RefNumber).FirstOrDefault(r => !string.IsNullOrEmpty(r)) ?? "");
+            var boqSnByRow = new Dictionary<int, string>();
+
             var stream = new MemoryStream();
             ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
 
@@ -5063,7 +5079,7 @@ namespace AccApi.Repository.Managers
                         }
 
                         //row = 7;
-                        worksheet.Cells[7, 1].Value = "No";
+                        worksheet.Cells[7, 1].Value = "BOQ Ref";
                         worksheet.Cells[7, 2].Value = "Description";
                         worksheet.Column(2).Width = 70;
                         worksheet.Columns[2].Style.WrapText = true;
@@ -5089,6 +5105,7 @@ namespace AccApi.Repository.Managers
                                 worksheet.Cells[row, 1].Value = j++;
                                 worksheet.Column(2).Width = 70;
                                 worksheet.Cells[row, 1].Value = (item.ItemO) == null ? "" : item.ItemO;
+                                boqSnByRow[row] = (item.ItemO != null && boqRefNumbers.TryGetValue(item.ItemO, out var boqSn)) ? boqSn : "";
                                 worksheet.Cells[row, 2].Value = (item.DescriptionO) == null ? "" : item.DescriptionO;
                                 worksheet.Cells[row, 2].Style.HorizontalAlignment = OfficeOpenXml.Style.ExcelHorizontalAlignment.Left;
                                 worksheet.Columns[2].Style.WrapText = true;
@@ -5274,7 +5291,22 @@ namespace AccApi.Repository.Managers
                 }
 
 
-                ApplyComparisonSheetFormatting(worksheet, lastCol, lastTableRow, 4, 6, 7, 8, 9, suppliers.Count);
+                //Insert "BOQ SN" as column B (everything from column B onwards shifts one column right;
+                //EPPlus shifts merged cells and the SUBTOTAL formulas with it)
+                worksheet.InsertColumn(2, 1);
+                worksheet.Cells[7, 2].Value = "BOQ SN";
+                for (int r = 8; r <= lastTableRow; r++)
+                {
+                    worksheet.Cells[r, 2].StyleID = worksheet.Cells[r, 1].StyleID;
+                    if (boqSnByRow.TryGetValue(r, out var sn))
+                        worksheet.Cells[r, 2].Value = sn;
+                }
+                worksheet.Column(2).Width = 14;
+                worksheet.Column(2).Style.WrapText = false;
+                worksheet.Column(3).Width = 70;
+                lastCol++;
+
+                ApplyComparisonSheetFormatting(worksheet, lastCol, lastTableRow, 5, 7, 8, 9, 10, suppliers.Count, 4);
 
                 xlPackage.Save();
                 stream.Position = 0;
@@ -5349,7 +5381,7 @@ namespace AccApi.Repository.Managers
         /// The sheet is left unprotected so users can resize, filter, freeze and copy.
         /// </summary>
         private static void ApplyComparisonSheetFormatting(OfficeOpenXml.ExcelWorksheet ws, int lastCol, int lastTableRow,
-            int budgetFrom, int budgetTo, int quotFrom, int quotTo, int supFirstCol, int supCount)
+            int budgetFrom, int budgetTo, int quotFrom, int quotTo, int supFirstCol, int supCount, int freezeCol = 3)
         {
             if (lastCol < 2) lastCol = 2;
 
@@ -5381,7 +5413,7 @@ namespace AccApi.Repository.Managers
             ws.Row(7).Height = 32;
 
             // Freeze the header rows and the No / Description columns
-            ws.View.FreezePanes(8, 3);
+            ws.View.FreezePanes(8, freezeCol);
 
             // Auto-filter on the column header row
             if (lastTableRow > 7)
@@ -5414,6 +5446,12 @@ namespace AccApi.Repository.Managers
             double maximumFinalUnitPrice = pricedSuppliers
                 .Max(x => Convert.ToDouble(x.UPriceAfterDiscount ?? 0));
 
+            // Name of the supplier(s) that gave this maximum price (shown in the grid tooltip)
+            string maximumPriceSupplier = string.Join(", ", pricedSuppliers
+                .Where(x => Convert.ToDouble(x.UPriceAfterDiscount ?? 0) == maximumFinalUnitPrice)
+                .Select(x => x.SupplierName)
+                .Distinct());
+
             foreach (var supplier in realSuppliers)
             {
                 if (supplier.IsExcluded == true)
@@ -5425,6 +5463,7 @@ namespace AccApi.Repository.Managers
                 if (currentFinalUnitPrice > 0)
                 {
                     supplier.IsCalculatedPrice = false;
+                    supplier.CalculatedFromSupplier = null;
                     continue;
                 }
 
@@ -5435,6 +5474,7 @@ namespace AccApi.Repository.Managers
                     maximumFinalUnitPrice *
                     Convert.ToDouble(supplier.ExchRateNow ?? 1);
                 supplier.IsCalculatedPrice = true;
+                supplier.CalculatedFromSupplier = maximumPriceSupplier;
             }
         }
 
@@ -6734,25 +6774,28 @@ namespace AccApi.Repository.Managers
 
             AccDbContext _context = new AccDbContext(CostConn);
 
-            var revisionDetails = (from a in _context.TblSupplierPackages
-                                   join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
-                                   join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
-                                   where (a.SpPackageId == packId && b.PrRevNo == 0 && ((isNewItem==true && c.NewItemId == int.Parse(Item)) || (isNewItem == false && c.RdBoqItem==Item)))
-                                   select new AssignRevisionDetails
-                                   {
-                                       resourceID = c.RdResourceSeq,
-                                       boqItem=c.RdBoqItem,
-                                       revisionId = c.RdRevisionId
-                                   }).ToList();
+            // New items are identified by NewItemId (the grid shows it as the BOQ ref);
+            // parse it up-front so a normal BOQ code like "15Q00949193" never reaches int.Parse.
+            int newItemId = 0;
+            if (isNewItem && !int.TryParse(Item, out newItemId))
+                return false;
 
-            foreach (var rev in revisionDetails)
-            {
-                var result = _context.TblRevisionDetails.SingleOrDefault(b => b.RdRevisionId == rev.revisionId && b.RdBoqItem == rev.boqItem);
-                if (result != null)
-                {
-                    result.IsExcluded = exclud;
-                }
-            }
+            // A BOQ item has one tblRevisionDetails row per resource (key = revision + resource + item),
+            // so every matching row of the current revisions (PrRevNo == 0) must be flagged.
+            // (The previous SingleOrDefault(revision, item) threw for items with several resources.)
+            var rows = (from a in _context.TblSupplierPackages
+                        join b in _context.TblSupplierPackageRevisions on a.SpPackSuppId equals b.PrPackSuppId
+                        join c in _context.TblRevisionDetails on b.PrRevId equals c.RdRevisionId
+                        where a.SpPackageId == packId && b.PrRevNo == 0
+                        select c);
+
+            rows = isNewItem
+                ? rows.Where(c => c.NewItemId == newItemId)
+                : rows.Where(c => c.RdBoqItem == Item);
+
+            foreach (var row in rows.ToList())
+                row.IsExcluded = exclud;
+
             _context.SaveChanges();
             return true;
         }
